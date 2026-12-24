@@ -1,0 +1,28 @@
+name: Build Android APK
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm test
+      - run: bash android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m4self-android
+          path: android/out/m4self.apk
+      - name: Publish first test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view android-v0.1.0 >/dev/null 2>&1; then
+            gh release create android-v0.1.0 android/out/m4self.apk --target "$GITHUB_SHA" --title "m4self Android 0.1.0" --notes "Test APK; local data only. This build has a temporary signing key. Export a backup before replacing with a future build." --prerelease
+          fi
