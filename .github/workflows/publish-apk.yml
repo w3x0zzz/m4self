@@ -1,0 +1,27 @@
+name: Publish signed Android APK
+on:
+  push:
+    paths:
+      - 'downloads/m4self-alpha-0.02.apk'
+      - '.github/workflows/publish-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the already signed APK
+        run: |
+          echo '1acf5ca90be861fed50ab8506bd995f0add4cd6673c4d34e21714af88bf24a6a  downloads/m4self-alpha-0.02.apk' | sha256sum -c
+          TOOL="$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -1)"
+          "$TOOL" verify --verbose --print-certs downloads/m4self-alpha-0.02.apk
+      - name: Publish alpha 0.02
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view alpha-0.02 >/dev/null 2>&1; then
+            gh release create alpha-0.02 downloads/m4self-alpha-0.02.apk --target "$GITHUB_SHA" --title "m4self alpha 0.02" --notes "Locally signed Android APK: Qwen streaming chat, confirmed task/goal drafts, recoverable JSON imports. Model weights are downloaded separately. Same release certificate as v0.1.3 and alpha 0.01." --prerelease
+          fi
