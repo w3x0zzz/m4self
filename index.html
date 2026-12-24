@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#09080d"><meta name="description" content="m4self — личный планировщик задач, целей и финансов.">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/icon.svg"><link rel="apple-touch-icon" href="./icons/icon.svg">
+<link rel="stylesheet" href="./styles.css"><title>m4self</title>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar" id="sidebar"></aside>
+<main id="main" class="main" tabindex="-1"></main>
+</div>
+<nav id="mobile-nav" class="mobile-nav" aria-label="Основная навигация"></nav>
+<div id="toast" class="toast" role="status" hidden></div>
+<dialog id="modal" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title"></h2><button class="icon-btn" id="close-modal" aria-label="Закрыть">×</button></div><div id="modal-body"></div></dialog>
+<section id="lock-screen" class="lock-screen" hidden>
+<div class="lock-card"><div class="brand-mark">m<span>4</span></div><h1>m4self</h1><p>Введите PIN, чтобы открыть приложение.</p><form id="unlock-form"><input type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" required aria-label="PIN" autocomplete="off"><button class="primary">Разблокировать</button><p id="unlock-error" role="alert"></p></form></div>
+</section>
+<script type="module" src="./app.js"></script>
+</body></html>

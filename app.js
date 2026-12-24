@@ -1,0 +1,241 @@
+import {AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,hashPin} from './core.js';
+const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#modal');
+let state, readError='', editable=true;
+try{state=load(localStorage)}catch(e){state=initial();readError='Не удалось прочитать сохранение. Импортируйте резервную копию. Старые данные не перезаписываются.';editable=false}
+let page='home', taskFilter='open', areaFilter='all', financeMonth=dayKey().slice(0,7), selected=dayKey(), calendarMonth=selected.slice(0,7), installPrompt=null, toastTimer, locked=false;
+const VIEWS=[
+ ['home','Главная','home'],['calendar','Календарь','calendar'],['tasks','Задачи','check'],['goals','Цели','target'],['finance','Финансы','wallet'],['wishes','Покупки','bag'],['study','Учёба и НМТ','book'],['architecture','Архитектурный рисунок','pen'],['work','Работа и фриланс','briefcase'],['media','Медийка и стриминг','video'],['statistics','Статистика','chart'],['diary','Личный дневник','journal'],['assistant','Обзор и помощник','sparkles'],['settings','Настройки','settings']];
+const ICONS={home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5h.01m3 0h.01m3 0h.01"/>',check:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 3 3 5-6"/>',target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 8v-2l14-3v2m4 8h-6a2 2 0 0 0 0 4h6"/>',bag:'<path d="M5 8h14l2 13H3L5 8zM9 10V6a3 3 0 0 1 6 0v4"/>',book:'<path d="M12 5v16m0-16c-4-3-7-3-9-2v16c3-1 6-1 9 2 3-3 6-3 9-2V3c-2-1-5-1-9 2z"/>',pen:'<path d="m4 20 1-5L16 4l4 4L9 19l-5 1zm10-14 4 4M3 21h18"/>',briefcase:'<rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V4h8v3M3 13h18m-11 0v2h4v-2"/>',video:'<rect x="3" y="5" width="14" height="14" rx="3"/><path d="m17 10 4-3v10l-4-3"/>',chart:'<path d="M4 20V4m0 16h16M9 17v-6m5 6V7m5 10V4"/>',journal:'<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M5 7H3m2 5H3m2 5H3m6-10h7m-7 5h7"/>',sparkles:'<path d="m12 2 2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8L12 2zm7 0v4m-2-2h4"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="8"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',plus:'<path d="M12 5v14M5 12h14"/>',edit:'<path d="m4 20 1-5L16 4l4 4L9 19l-5 1zm10-14 4 4"/>',left:'<path d="m15 6-6 6 6 6"/>',right:'<path d="m9 6 6 6-6 6"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',trash:'<path d="M4 7h16M9 7V3h6v4M6 7l1 14h10l1-14M10 11v6m4-6v6"/>'};
+const ico=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[n]??ICONS.more)+'</svg>';
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+const money=(n,c=state.settings.currency)=>moneyText(n,c);
+const ruDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'Без срока';
+const today=()=>dayKey();
+const dateLong=()=>new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
+const byId=(kind,id)=>state[kind].find(x=>x.id===id);
+const opt=(values,value)=>values.map(([k,t])=>'<option value="'+esc(k)+'" '+(k===value?'selected':'')+'>'+esc(t)+'</option>').join('');
+const curOpts=v=>opt(CURRENCY.map(c=>[c,c]),v);
+const field=(label,name,value='',type='text',extra='')=>'<label>'+esc(label)+'<input name="'+esc(name)+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
+const areaOpts=v=>opt(Object.entries(AREAS),v);
+const btn=(label,action,attrs='',style='primary')=>'<button class="'+style+'" data-action="'+action+'" '+attrs+'>'+label+'</button>';
+const add=(label,kind,attrs='')=>btn(ico('plus')+esc(label),'add','data-kind="'+kind+'" '+attrs);
+const iconBtn=(icon,action,attrs='',title='Изменить')=>'<button type="button" class="icon-btn" data-action="'+action+'" '+attrs+' aria-label="'+esc(title)+'" title="'+esc(title)+'">'+ico(icon)+'</button>';
+const pbar=n=>'<div class="progress" role="progressbar" aria-valuenow="'+Math.max(0,Math.min(100,n))+'" aria-valuemin="0" aria-valuemax="100"><div style="width:'+Math.max(0,Math.min(100,n))+'%"></div></div>';
+const panel=(html,cls='')=>'<section class="panel '+cls+'">'+html+'</section>';
+const empty=(icon,title,desc,action='')=>'<div class="empty"><div class="stat-icon">'+ico(icon)+'</div><h3>'+esc(title)+'</h3><p>'+esc(desc)+'</p>'+action+'</div>';
+const heading=(title,desc,action='')=>'<div class="heading"><div><h1>'+esc(title)+'</h1>'+(desc?'<p>'+esc(desc)+'</p>':'')+'</div>'+action+'</div>';
+const section=(title,action='')=>'<div class="section-head"><h2>'+esc(title)+'</h2>'+action+'</div>';
+const linkPage=(label,p)=>btn(esc(label),'nav','data-page="'+p+'"','link-btn');
+const row=(html,cls='')=>'<div class="row '+cls+'">'+html+'</div>';
+const labelChip=(t,cls='')=>'<span class="chip '+cls+'">'+esc(t)+'</span>';
+function toast(t){clearTimeout(toastTimer);const el=$('#toast');el.textContent=t;el.hidden=false;toastTimer=setTimeout(()=>el.hidden=true,3200)}
+function persist(){if(!editable){toast('Сохранение отключено. Импортируйте резервную копию.');return false}try{save(localStorage,state);return true}catch{toast('Не удалось сохранить: проверьте свободное место.');return false}}
+function commit(){const ok=persist();render();if(ok)toast('Сохранено')}
+function nav(p){if(!VIEWS.some(x=>x[0]===p)&&p!=='more')p='home';page=p;window.location.hash=p;render();window.scrollTo(0,0)}
+function brand(){return '<div class="wordmark"><div class="brand-mark">m<span>4</span></div>m4self<span>.</span></div>'}
+function navigation(){
+ const make=(key,title,i)=>'<button data-action="nav" data-page="'+key+'" class="nav-btn '+(page===key?'active':'')+'" '+(page===key?'aria-current="page"':'')+'>'+ico(i)+'<span>'+esc(title)+'</span></button>';
+ $('#sidebar').innerHTML=brand()+VIEWS.map(x=>make(...x)).join('');
+ $('#mobile-nav').innerHTML=[['home','Главная','home'],['calendar','Календарь','calendar'],['tasks','Задачи','check'],['finance','Финансы','wallet'],['more','Ещё','more']].map(x=>make(...x)).join('');
+}
+function render(){
+ navigation();
+ if(locked)return;
+ const renders={home:renderHome,calendar:renderCalendar,tasks:renderTasks,goals:renderGoals,finance:renderFinance,wishes:renderWishes,study:()=>renderArea('study'),architecture:()=>renderArea('architecture'),work:()=>renderArea('work'),media:()=>renderArea('media'),statistics:renderStatistics,diary:renderDiary,settings:renderSettings,assistant:renderAssistant,more:renderMore};
+ main.innerHTML='<header class="topline">'+brand()+row(iconBtn('sparkles','nav','data-page="assistant"','Обзор')+iconBtn('settings','nav','data-page="settings"','Настройки'))+'</header>'+(readError?'<p class="warnbox">'+esc(readError)+'</p>':'')+(renders[page]??renderHome)();
+}
+function stat(label,value,icon,sub=''){return panel('<div class="row between"><small>'+esc(label)+'</small><div class="stat-icon">'+ico(icon)+'</div></div><div class="stat-value">'+esc(value)+'</div>'+(sub?'<small>'+esc(sub)+'</small>':''))}
+function balance(){const t=totalConverted(state.transactions,state.settings.currency,state.settings.rates);return t}
+function renderHome(){
+ const t=balance(), opens=state.tasks.filter(x=>!x.done), upcoming=opens.filter(x=>x.due&&x.due<=today()).sort((a,b)=>a.due.localeCompare(b.due)), ev=state.events.filter(x=>x.date===today()).sort((a,b)=>a.time.localeCompare(b.time));
+ const featured=state.wishes.slice().sort((a,b)=>(b.priority==='high')-(a.priority==='high'))[0];
+ return '<div class="date-label">'+esc(dateLong())+'</div>'+heading('Моё пространство','Твои дела и цели в одном месте.')+
+ panel('<div class="row between"><small>Общий баланс · '+esc(state.settings.currency)+'</small>'+btn(state.settings.currency+' '+ico('right'),'nav','data-page="finance"','chip')+'</div><div class="big">'+esc(money(t.balance))+'</div><div class="note">'+(t.missing.length?'Без сумм в '+esc(t.missing.join(', '))+' — укажите курсы.':state.transactions.length?'По сохранённым операциям':'Добавьте первую операцию')+'</div><div class="row between subrow"><div><small>Доходы</small><div class="finance-stat positive">'+esc(money(t.income))+'</div></div><div class="right"><small>Расходы</small><div class="finance-stat">'+esc(money(t.expense))+'</div></div></div>','hero')+
+ '<div class="grid section-margin">'+stat('Открытые задачи',opens.length,'check',upcoming.length+' на сегодня и раньше')+stat('Активные цели',state.goals.filter(x=>goalProgress(x)<100).length,'target')+'</div>'+
+ section('На сегодня',linkPage('Календарь','calendar'))+panel(ev.length||upcoming.length?ev.map(eventRow).join('')+upcoming.slice(0,4).map(taskRow).join(''):empty('calendar','Свободный день','Добавьте событие или задачу.',add('Событие','events')))+
+ section('Мой путь',linkPage('Все цели','goals'))+(state.goals.length?'<div class="stack">'+state.goals.slice(0,2).map(goalCard).join('')+'</div>':panel(empty('target','Первый шаг','Создайте цель и разделите её на небольшие этапы.',add('Цель','goals'))))+
+ section('Покупки',linkPage('Список','wishes'))+(featured?wishCard(featured):panel(empty('bag','Что в планах?','Добавьте товар, желаемую цену и сумму накоплений.',add('Покупку','wishes'))))+
+ section('Персональный обзор',linkPage('Открыть','assistant'))+panel('<div class="row start"><div class="stat-icon">'+ico('sparkles')+'</div><div class="grow"><h3>'+esc(overview()[0])+'</h3><p class="small note-value">'+esc(overview()[1])+'</p></div></div>');
+}
+function taskRow(x){
+ return '<div class="item '+(x.done?'done':'')+'"><input class="task-check" type="checkbox" aria-label="Задача: '+esc(x.title)+'" data-action="toggle-task" data-id="'+esc(x.id)+'" '+(x.done?'checked':'')+'><div class="grow"><h3>'+esc(x.title)+'</h3><p>'+esc(AREAS[x.area])+(x.due?' · '+esc(ruDate(x.due)):'')+(x.priority==='high'?' · Важно':'')+'</p></div>'+iconBtn('edit','edit','data-kind="tasks" data-id="'+esc(x.id)+'"')+'</div>';
+}
+function renderTasks(){
+ const filtered=state.tasks.filter(x=>(taskFilter==='all'||(taskFilter==='done'?x.done:!x.done))&&(areaFilter==='all'||x.area===areaFilter)).sort((a,b)=>Number(a.done)-Number(b.done)||Number(b.priority==='high')-Number(a.priority==='high')||(a.due||'9999').localeCompare(b.due||'9999'));
+ return heading('Задачи','Организуйте дела по срокам и направлениям.',add('Задачу','tasks'))+'<div class="pill-row">'+[['open','Активные'],['done','Готовые'],['all','Все']].map(([k,v])=>btn(esc(v),'task-filter','data-value="'+k+'"','tab '+(taskFilter===k?'active':''))).join('')+'</div><label>Направление<select id="area-filter">'+opt([['all','Все направления'],...Object.entries(AREAS)],areaFilter)+'</select></label>'+section('Список · '+filtered.length)+panel(filtered.length?filtered.map(taskRow).join(''):empty('check','Задач пока нет','Добавьте первое дело.',add('Задачу','tasks')));
+}
+function goalCard(g){
+ const pr=goalProgress(g);
+ return panel(row('<div class="grow"><h3>'+esc(g.title)+'</h3><small>'+esc(ruDate(g.due))+'</small></div>'+labelChip(pr+'%')+iconBtn('edit','edit','data-kind="goals" data-id="'+esc(g.id)+'"'),'start')+pbar(pr)+(g.note?'<p class="details note">'+esc(g.note)+'</p>':'')+'<div class="section-margin">'+(g.steps.length?g.steps.map(s=>'<label class="item '+(s.done?'done':'')+'"><input type="checkbox" data-action="toggle-step" data-id="'+esc(g.id)+'" data-step="'+esc(s.id)+'" '+(s.done?'checked':'')+'><span class="grow">'+esc(s.title)+'</span></label>').join(''):'<p class="note">Добавьте этапы, чтобы отслеживать прогресс.</p>')+'</div>');
+}
+function renderGoals(){return heading('Мой путь','Цели и небольшие шаги к ним.',add('Цель','goals'))+(state.goals.length?'<div class="stack">'+state.goals.map(goalCard).join('')+'</div>':panel(empty('target','Начните с цели','Напишите, чего хотите достичь, и определите этапы.',add('Создать цель','goals'))))}
+function eventRow(x){return '<div class="item"><div class="event-time">'+esc(x.time||'Весь день')+'</div><div class="grow"><h3>'+esc(x.title)+'</h3>'+(x.note?'<p>'+esc(x.note)+'</p>':'')+'</div>'+iconBtn('edit','edit','data-kind="events" data-id="'+esc(x.id)+'"')+'</div>'}
+function renderCalendar(){
+ const start=new Date(calendarMonth+'-01T12:00:00'), year=start.getFullYear(), m=start.getMonth(), first=(start.getDay()+6)%7, count=new Date(year,m+1,0).getDate();
+ let days=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>'<div class="cal-label">'+d+'</div>').join('')+'<div></div>'.repeat(first);
+ for(let d=1;d<=count;d++){const key=dayKey(new Date(year,m,d,12)), dot=state.events.some(x=>x.date===key)||state.tasks.some(x=>x.due===key&&!x.done);days+='<button class="cal-day '+(key===selected?'selected ':'')+(key===today()?'today':'')+'" data-action="pick-date" data-date="'+key+'">'+d+(dot?'<span class="dot"></span>':'')+'</button>'}
+ const ev=state.events.filter(x=>x.date===selected).sort((a,b)=>a.time.localeCompare(b.time)), ts=state.tasks.filter(x=>x.due===selected&&!x.done);
+ return heading('Календарь','События, встречи и сроки.',add('Событие','events','data-date="'+selected+'"'))+panel(row(iconBtn('left','month','data-dir="-1"','Предыдущий месяц')+'<h2 class="grow" style="text-align:center;text-transform:capitalize">'+esc(start.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}))+'</h2>'+iconBtn('right','month','data-dir="1"','Следующий месяц'),'between')+'<div class="calendar section-margin">'+days+'</div>')+section(ruDate(selected),btn('Сегодня','today','','link-btn'))+panel(ev.length||ts.length?ev.map(eventRow).join('')+ts.map(taskRow).join(''):empty('calendar','Нет событий','Выберите время или добавьте событие.',add('Событие','events','data-date="'+selected+'"')))+section('Экспорт календаря')+panel('<p class="note">Скачайте файл .ics для импорта в Google Calendar. Прямая синхронизация пока не подключена.</p><div class="section-margin">'+btn(ico('download')+' Экспорт .ics','calendar-export','','secondary wide')+'</div>');
+}
+const LESSONS=[['budget','Бюджет','Записывайте доходы и расходы отдельно. Сначала обязательные расходы, затем цели и необязательные покупки.'],['reserve','Резерв','Часть доступных денег оставляйте на непредвиденные траты. Размер резерва зависит от ваших обстоятельств.'],['cost','Полная стоимость','У покупки могут быть дополнительные расходы: аксессуары, доставка, обслуживание. Сравнивайте полную стоимость.'],['currency','Валюты','Суммы в разных валютах нельзя просто складывать. Для сравнения используйте актуальные курсы и храните исходную валюту.'],['needs','Приоритеты','Разделяйте необходимые расходы и желания. Перед крупной покупкой сравните альтернативы и сроки накопления.']];
+function transactionRow(x){return '<div class="item"><div class="stat-icon">'+ico('wallet')+'</div><div class="grow"><h3>'+esc(x.title)+'</h3><p>'+esc(x.category)+' · '+esc(ruDate(x.date))+'</p></div><div class="right '+(x.type==='income'?'positive':'')+'">'+esc((x.type==='income'?'+':'−')+money(x.amount,x.currency))+'</div>'+iconBtn('edit','edit','data-kind="transactions" data-id="'+esc(x.id)+'"')+'</div>'}
+function budgetCard(b){const relevant=monthly(state.transactions,b.month).filter(x=>x.type==='expense'&&x.category===b.title),total=totalConverted(relevant,b.currency,state.settings.rates),pct=b.amount?Math.round(total.expense/b.amount*100):0;return panel(row('<div class="grow"><h3>'+esc(b.title)+'</h3><small>'+esc(b.month)+'</small></div>'+iconBtn('edit','edit','data-kind="budgets" data-id="'+esc(b.id)+'"'))+pbar(pct)+row('<small>'+esc(money(total.expense,b.currency))+' / '+esc(money(b.amount,b.currency))+'</small>'+labelChip(pct+'%',pct>100?'red':''),'between')+(total.missing.length?'<p class="note">Не учтены валюты без курса: '+esc(total.missing.join(', '))+'</p>':''))}
+function renderFinance(){
+ const base=state.settings.currency, t=balance(), raw=totals(state.transactions), mt=monthly(state.transactions,financeMonth), summary=totalConverted(mt,base,state.settings.rates),cats=expenseCategories(mt,base,state.settings.rates);
+ const has=state.transactions.some(x=>x.currency!==base);
+ return heading('Финансы','Учёт денег и бюджет.',add('Операцию','transactions'))+
+ '<label>Валюта отображения<select id="currency-switch">'+curOpts(base)+'</select></label><div class="section-margin">'+panel('<small>Общий баланс · '+esc(base)+'</small><div class="big">'+esc(money(t.balance))+'</div>'+ (t.missing.length?'<p class="warnbox">Суммы в '+esc(t.missing.join(', '))+' не включены. Укажите курсы в настройках.</p>':'<p class="note">Сумма всех сохранённых операций.</p>')+ (has?'<div class="line"></div>'+CURRENCY.filter(c=>state.transactions.some(x=>x.currency===c)).map(c=>row('<small>'+c+'</small><strong>'+esc(money(raw[c].balance,c))+'</strong>','between')).join(''):'')+ (has?'<button class="link-btn" data-action="nav" data-page="settings">Настройки курсов</button>':''),'hero')+'</div>'+
+ section('За месяц')+'<label>Месяц<input type="month" id="finance-month" value="'+esc(financeMonth)+'"></label><div class="grid section-margin">'+stat('Доходы',money(summary.income),'wallet')+stat('Расходы',money(summary.expense),'chart')+'</div>'+
+ section('Операции',add('Добавить','transactions'))+panel(mt.length?mt.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(transactionRow).join(''):empty('wallet','Пока нет операций','Внесите доход или расход.'))+
+ section('Месячный бюджет',add('Лимит','budgets','data-month="'+financeMonth+'"'))+(state.budgets.filter(x=>x.month===financeMonth).length?'<div class="stack">'+state.budgets.filter(x=>x.month===financeMonth).map(budgetCard).join('')+'</div>':panel(empty('target','Нет лимитов','Установите лимит по категории расходов.')))+
+ section('Категории расходов')+panel(cats.length?cats.map(([n,v])=>'<div class="bar-row">'+row('<small>'+esc(n)+'</small><small>'+esc(money(v))+'</small>','between')+pbar(summary.expense?100*v/summary.expense:0)+'</div>').join(''):empty('chart','Нет расходов в выбранном месяце','Диаграмма появится после записи.'))+
+ section('Финансовая грамотность')+panel('<div class="stack">'+LESSONS.map(([id,n,t])=>'<details class="lesson"><summary>'+esc(n)+'</summary><p>'+esc(t)+'</p><label class="row"><input type="checkbox" data-action="lesson" data-id="'+id+'" '+(state.lessons.includes(id)?'checked':'')+'> Прочитано</label></details>').join('')+'</div>');
+}
+function wishCard(w){
+ const h=w.history.slice().sort((a,b)=>a.date.localeCompare(b.date)), last=h.at(-1), url=safeUrl(w.url);
+ return panel(row('<div class="grow"><h3>'+esc(w.title)+'</h3>'+ (url?'<a class="small" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Открыть магазин</a>':'<small>Товар</small>')+'</div>'+iconBtn('edit','edit','data-kind="wishes" data-id="'+esc(w.id)+'"'),'start')+
+ '<div class="grid section-margin"><div><small>Последняя цена</small><div class="finance-stat">'+(last?esc(money(last.price,w.currency)):'—')+'</div></div><div><small>Желаемая цена</small><div class="finance-stat">'+esc(money(w.target,w.currency))+'</div></div></div>'+
+ pbar(wishProgress(w))+row('<small>Накоплено '+esc(money(w.saved,w.currency))+'</small>'+labelChip(wishProgress(w)+'%'),'between')+
+ (h.length?'<details class="lesson section-margin"><summary>История цен · '+h.length+'</summary>'+h.slice().reverse().map(x=>row('<small>'+esc(ruDate(x.date))+'</small><strong>'+esc(money(x.price,w.currency))+'</strong>','between')).join('')+'</details>':'')+
+ '<div class="section-margin">'+btn(ico('plus')+' Записать цену','price','data-id="'+esc(w.id)+'"','secondary wide')+'</div>');
+}
+function renderWishes(){return heading('Список покупок','Желаемые цены и накопления.',add('Покупку','wishes'))+'<p class="note">Цены сохраняются вручную; автоматический мониторинг ещё не подключён. Добавляйте ссылки и записывайте актуальную цену.</p><div class="stack section-margin">'+(state.wishes.length?state.wishes.slice().sort((a,b)=>Number(b.priority==='high')-Number(a.priority==='high')).map(wishCard).join(''):panel(empty('bag','Список пока пуст','Добавьте покупку, на которую планируете накопить.',add('Покупку','wishes'))))+'</div>'}
+const AREACOPY={study:['Учёба и НМТ','Предметы, тесты и подготовка к поступлению.'],architecture:['Архитектурный рисунок','Практика, перспектива и задания по рисунку.'],work:['Работа и фриланс','Клиенты, проекты, заказы и навыки.'],media:['Медийка и стриминг','Публикации, идеи, эфиры и развитие каналов.']};
+function renderArea(area){
+ const ts=state.tasks.filter(t=>t.area===area),done=ts.filter(t=>t.done).length;
+ return heading(...AREACOPY[area],add('Задачу','tasks','data-area="'+area+'"'))+'<div class="grid">'+stat('Открытые',ts.length-done,'check')+stat('Выполнено',done,'target')+'</div>'+section('План')+panel(ts.length?ts.slice().sort((a,b)=>Number(a.done)-Number(b.done)).map(taskRow).join(''):empty('pen','Добавьте первый шаг','Задачи этого направления также видны в общем списке.',add('Задачу','tasks','data-area="'+area+'"')));
+}
+const MOODS={great:'Отлично',good:'Хорошо',neutral:'Спокойно',low:'Усталость',bad:'Тяжело'};
+function renderDiary(){
+ const ds=state.diary.slice().sort((a,b)=>b.date.localeCompare(a.date));
+ return heading('Личный дневник','Записи остаются на устройстве.',add('Запись','diary'))+(ds.length?'<div class="stack">'+ds.map(x=>panel(row('<div class="grow"><small>'+esc(ruDate(x.date))+' · '+esc(MOODS[x.mood])+'</small><h3>'+esc(x.title||'Запись')+'</h3></div>'+iconBtn('edit','edit','data-kind="diary" data-id="'+esc(x.id)+'"'),'start')+'<p class="details note-value">'+esc(x.text)+'</p>')).join('')+'</div>':panel(empty('journal','Место для мыслей','Запишите, как прошёл день.',add('Запись','diary'))));
+}
+function renderStatistics(){
+ const done=state.tasks.filter(x=>x.done).length, months=Array.from({length:6},(_,i)=>{const d=new Date();d.setMonth(d.getMonth()-5+i,1);const key=dayKey(d).slice(0,7);return {label:d.toLocaleDateString('ru-RU',{month:'short'}),...totalConverted(monthly(state.transactions,key),state.settings.currency,state.settings.rates)}});
+ const max=Math.max(1,...months.flatMap(x=>[x.income,x.expense]));
+ return heading('Статистика','Прогресс на основе ваших данных.')+'<div class="grid">'+stat('Выполнено задач',done,'check',state.tasks.length+' всего')+stat('Завершено целей',state.goals.filter(x=>goalProgress(x)===100).length,'target',state.goals.length+' всего')+'</div>'+section('Доходы и расходы · 6 месяцев')+panel(state.transactions.length?'<div class="chart" role="img" aria-label="График доходов и расходов за шесть месяцев">'+months.map(x=>'<div class="chart-col"><div class="chart-bars"><i title="'+esc(money(x.income))+'" style="height:'+100*x.income/max+'%"></i><i class="exp" title="'+esc(money(x.expense))+'" style="height:'+100*x.expense/max+'%"></i></div><small>'+esc(x.label)+'</small></div>').join('')+'</div><div class="row"><span class="chip">Доходы</span><span class="chip neutral">Расходы</span></div><div class="line"></div>'+months.map(x=>row('<small>'+esc(x.label)+'</small><small>'+esc(money(x.income))+' / '+esc(money(x.expense))+'</small>','between')).join(''):empty('chart','Пока нет финансовых данных','Добавьте операции, чтобы увидеть динамику.'))+
+ section('По направлениям')+panel(Object.entries(AREAS).map(([k,n])=>{const ts=state.tasks.filter(x=>x.area===k),d=ts.filter(x=>x.done).length;return '<div class="bar-row">'+row('<small>'+esc(n)+'</small><small>'+d+' / '+ts.length+'</small>','between')+pbar(ts.length?d/ts.length*100:0)+'</div>'}).join(''));
+}
+function overview(){
+ const t=balance(),due=state.tasks.filter(x=>!x.done&&x.due&&x.due<=today()).length;
+ if(!state.transactions.length&&!state.goals.length&&!state.tasks.length)return ['Пока нет данных для обзора','Добавьте первую задачу, цель или финансовую операцию.'];
+ return ['Ваш текущий баланс: '+money(t.balance),(t.missing.length?'Часть валют не учтена. ':'')+(due?'Есть '+due+' открытых задач со сроком сегодня или раньше.':'Нет открытых задач с истёкшим или сегодняшним сроком.')+' Целей: '+state.goals.length+'.'];
+}
+function renderAssistant(){const o=overview();return heading('Персональный обзор','Сводка на основе сохранённых данных.')+panel('<div class="row start"><div class="stat-icon">'+ico('sparkles')+'</div><div class="grow"><h2>'+esc(o[0])+'</h2><p class="note-value">'+esc(o[1])+'</p></div></div>','hero')+section('Отчёт')+panel('<pre class="pre">'+esc(report(state,false))+'</pre><div class="section-margin">'+btn(ico('download')+' Экспорт для ChatGPT','report-export','','primary wide')+'</div><button class="secondary wide section-margin" data-action="report-copy">Копировать отчёт</button>')+section('ИИ-помощник')+panel('<h3>Локальный обзор уже работает</h3><p class="note note-value">Он рассчитывает суммы и прогресс из ваших данных, без языковой модели. Встроенный ИИ для диалога и предложений пока не подключён. Дневник исключён из отчёта, если вы явно не выберете его при экспорте.</p>')}
+function renderMore(){return heading('Разделы','Все инструменты m4self.')+'<div class="menu-grid">'+VIEWS.filter(x=>!['home','calendar','tasks','finance'].includes(x[0])).map(([k,t,i])=>'<button class="menu-item" data-action="nav" data-page="'+k+'">'+ico(i)+'<span>'+esc(t)+'</span></button>').join('')+'</div>'}
+function renderSettings(){
+ const s=state.settings;
+ return heading('Настройки','Приложение и ваши данные.')+section('Валюты')+panel('<label>Основная валюта<select id="currency-switch">'+curOpts(s.currency)+'</select></label><p class="note section-margin">Курсы для сводных сумм — гривен за 1 единицу валюты. Сохраняются вручную. Исходные операции остаются в собственной валюте.</p><form id="rates-form" class="form-grid section-margin">'+field('1 USD в UAH','USD',s.rates.USD??'','number','min="0.000001" step="any"')+field('1 EUR в UAH','EUR',s.rates.EUR??'','number','min="0.000001" step="any"')+'<small>Обновлено: '+esc(s.rateDate||'Не указано')+'</small><button class="primary">Сохранить курсы</button></form>')+
+ section('Конфиденциальность')+panel('<div class="switch-row"><div><h3>PIN-код</h3><p class="note">Блокирует интерфейс при открытии. Не шифрует данные на устройстве.</p></div>'+btn(s.pin?'Изменить':'Включить','pin','','secondary small-btn')+'</div>'+ (s.pin?'<div class="row wrap section-margin">'+btn('Заблокировать','lock','','secondary small-btn')+btn('Убрать PIN','pin-remove','','secondary small-btn')+'</div>':'')+'<div class="line"></div><label class="switch-row"><div><h3>Напоминания в приложении</h3><p class="note">Показывать уведомление об открытых задачах на сегодня, когда приложение открыто. Фоновая доставка не подключена.</p></div><input type="checkbox" id="notify-switch" '+(s.notify?'checked':'')+'></label>')+
+ section('Резервная копия')+panel('<p class="note">Данные хранятся в этом браузере. Сделайте резервную копию перед очисткой браузера или сменой устройства. Копия содержит личные записи, поэтому храните её приватно.</p><div class="stack section-margin">'+btn(ico('download')+' Скачать JSON','backup-export','','primary wide')+btn('Восстановить из JSON','backup-import','','secondary wide')+'<input id="import-file" type="file" accept=".json,application/json" hidden></div>')+
+ section('Приложение')+panel('<div class="row between"><div><h3>m4self</h3><small>Версия 0.1.0</small></div>'+labelChip('PWA')+'</div><div class="line"></div><p class="note">В Chrome откройте меню ⋮ → «Установить приложение» или «Добавить на главный экран». После первой загрузки основные функции доступны без сети.</p><div class="section-margin">'+btn('Установить приложение','install','','secondary wide')+'</div>');
+}
+const labels={tasks:'Задача',goals:'Цель',events:'Событие',transactions:'Операция',budgets:'Лимит',wishes:'Покупка',diary:'Запись'};
+const textarea=(label,name,val='')=>'<label>'+esc(label)+'<textarea name="'+name+'" rows="4">'+esc(val)+'</textarea></label>';
+const select=(label,name,options)=>'<label>'+esc(label)+'<select name="'+name+'">'+options+'</select></label>';
+const required='required maxlength="200"';
+const amount='required min="0" max="1000000000000" step="0.01"';
+function showModal(title,body){if(locked)return;$('#modal-title').textContent=title;$('#modal-body').innerHTML=body;if(!dlg.open)dlg.showModal()}
+function formModal(title,fields,kind,id='',extra=''){showModal(title,'<form id="edit-form" data-kind="'+kind+'" data-id="'+esc(id)+'" class="form-grid">'+fields+extra+'<button class="primary wide" type="submit">Сохранить</button>'+(id&&labels[kind]?'<button type="button" class="danger wide" data-action="delete" data-kind="'+kind+'" data-id="'+esc(id)+'">Удалить</button>':'')+'</form>')}
+function openForm(kind,id='',d={}){
+ if(!labels[kind])return;
+ const x=id?byId(kind,id):{};if(!x)return;
+ const title=field('Название','title',x.title,'text',required),date=field('Дата','date',x.date||d.date||today(),'date','required'),due=field('Срок (необязательно)','due',x.due||'','date');
+ let f='';
+ switch(kind){
+ case 'tasks':f=title+select('Направление','area',areaOpts(x.area||d.area||'personal'))+due+select('Приоритет','priority',opt([['normal','Обычный'],['high','Высокий']],x.priority||'normal'))+textarea('Заметка','note',x.note);break;
+ case 'goals':f=title+due+textarea('Описание','note',x.note)+textarea('Этапы (один этап на строку)','steps',x.steps?.map(s=>s.title).join('\n'));break;
+ case 'events':f=title+date+field('Время (необязательно)','time',x.time||'','time')+field('Длительность, мин','duration',x.duration??60,'number','required min="1" max="1440" step="1"')+textarea('Заметка','note',x.note);break;
+ case 'transactions':f=title+select('Тип','type',opt([['income','Доход'],['expense','Расход']],x.type||'expense'))+field('Категория','category',x.category,'text',required)+field('Сумма','amount',x.amount,'number',amount)+select('Валюта','currency',curOpts(x.currency||state.settings.currency))+date;break;
+ case 'budgets':f=field('Категория (как в расходах)','title',x.title,'text',required)+field('Лимит','amount',x.amount,'number',amount)+select('Валюта','currency',curOpts(x.currency||state.settings.currency))+field('Месяц','month',x.month||d.month||financeMonth,'month','required');break;
+ case 'wishes':f=title+field('Ссылка на товар','url',x.url||'','url')+field('Желаемая цена','target',x.target,'number',amount)+field('Накоплено','saved',x.saved??0,'number',amount)+select('Валюта','currency',curOpts(x.currency||state.settings.currency))+select('Приоритет','priority',opt([['normal','Обычный'],['high','Высокий']],x.priority||'normal'))+(x.history?.length?'<p class="note">Валюта истории цен фиксирована.</p>':'');break;
+ case 'diary':f=title+date+select('Настроение','mood',opt(Object.entries(MOODS),x.mood||'neutral'))+textarea('Мысли и итоги дня','text',x.text);break;
+ }
+ formModal((id?'Изменить: ':'Добавить: ')+labels[kind],f,kind,id);
+}
+function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+function lock(){locked=true;dlg.close();main.innerHTML='';$('.layout').hidden=true;$('#mobile-nav').hidden=true;$('#lock-screen').hidden=false;$('#unlock-form').reset();$('#unlock-error').textContent='';$('#unlock-form input').focus()}
+function unlock(){locked=false;$('.layout').hidden=false;$('#mobile-nav').hidden=false;$('#lock-screen').hidden=true;render()}
+function pinDialog(remove=false){formModal(remove?'Отключить PIN':'Настроить PIN',(state.settings.pin?field('Текущий PIN','old','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+(!remove?field('Новый PIN (4–8 цифр)','pin','','password','required inputmode="numeric" pattern="[0-9]{4,8}"')+field('Повторите PIN','repeat','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+'<p class="note">PIN ограничивает открытие интерфейса, но не шифрует сохранённые данные.</p>',remove?'pin-remove':'pin')}
+async function editSubmit(form){
+ const fd=new FormData(form),v=k=>String(fd.get(k)||'').trim(),n=k=>Number(fd.get(k)),kind=form.dataset.kind,id=form.dataset.id;
+ if(kind==='pin'||kind==='pin-remove'){
+  if(state.settings.pin&&await hashPin(v('old'))!==state.settings.pin){toast('Неверный текущий PIN');return}
+  if(kind==='pin'&&v('pin')!==v('repeat')){toast('PIN не совпадает');return}
+  state.settings.pin=kind==='pin'?await hashPin(v('pin')):null;dlg.close();commit();return;
+ }
+ if(kind==='price'){const w=byId('wishes',id);if(!w)return;w.history.push({date:v('date'),price:n('price')});dlg.close();commit();return}
+ if(!labels[kind]||!v('title')){toast('Введите название');return}
+ const old=id?byId(kind,id):null,x={id:id||uid(),title:v('title')};
+ switch(kind){
+ case 'tasks':Object.assign(x,{note:v('note'),area:v('area'),priority:v('priority'),due:v('due'),done:old?.done||false});break;
+ case 'goals':{const remaining=[...(old?.steps||[])];const steps=v('steps').split('\n').map(s=>s.trim()).filter(Boolean).map(title=>{const i=remaining.findIndex(s=>s.title===title);return i>=0?remaining.splice(i,1)[0]:{id:uid(),title,done:false}});Object.assign(x,{note:v('note'),due:v('due'),steps});break;}
+ case 'events':Object.assign(x,{date:v('date'),time:v('time'),duration:n('duration'),note:v('note')});break;
+ case 'transactions':Object.assign(x,{type:v('type'),category:v('category'),amount:n('amount'),currency:v('currency'),date:v('date')});break;
+ case 'budgets':Object.assign(x,{amount:n('amount'),currency:v('currency'),month:v('month')});break;
+ case 'wishes':if(v('url')&&!safeUrl(v('url'))){toast('Используйте ссылку http или https');return}if(old?.history.length&&old.currency!==v('currency')){toast('Нельзя изменить валюту после записи цены');return}Object.assign(x,{url:v('url'),target:n('target'),saved:n('saved'),currency:v('currency'),priority:v('priority'),history:old?.history||[]});break;
+ case 'diary':Object.assign(x,{date:v('date'),text:v('text'),mood:v('mood')});break;
+ }
+ if(old)state[kind]=state[kind].map(y=>y.id===id?x:y);else state[kind].push(x);
+ if(kind==='events'){selected=x.date;calendarMonth=x.date.slice(0,7)}
+ if(kind==='transactions')financeMonth=x.date.slice(0,7);
+ if(kind==='budgets')financeMonth=x.month;
+ dlg.close();commit();
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button[data-action]');if(!b||locked)return;
+ e.preventDefault();const {action,kind,id,value,date,dir}=b.dataset;
+ try{
+ switch(action){
+ case 'nav':nav(b.dataset.page);break;
+ case 'add':openForm(kind,'',b.dataset);break;
+ case 'edit':openForm(kind,id);break;
+ case 'delete':if(confirm('Удалить эту запись?')){state[kind]=state[kind].filter(x=>x.id!==id);dlg.close();commit()}break;
+ case 'task-filter':taskFilter=value;render();break;
+ case 'pick-date':selected=date;render();break;
+ case 'today':selected=today();calendarMonth=selected.slice(0,7);render();break;
+ case 'month':{const d=new Date(calendarMonth+'-01T12:00:00');d.setMonth(d.getMonth()+Number(dir));calendarMonth=dayKey(d).slice(0,7);selected=calendarMonth+'-01';render();break}
+ case 'price':{const w=byId('wishes',id);if(w)formModal('Цена · '+w.currency,field('Цена','price','','number',amount)+field('Дата','date',today(),'date','required'),'price',id);break}
+ case 'calendar-export':download('m4self-calendar.ics',calendarICS(state.events),'text/calendar;charset=utf-8');break;
+ case 'backup-export':download('m4self-backup-'+today()+'.json',JSON.stringify(state,null,2),'application/json');break;
+ case 'backup-import':$('#import-file').click();break;
+ case 'report-export':showModal('Экспорт отчёта','<p class="note">Отчёт может содержать личные финансовые данные и названия задач. Отправляйте его только по своему желанию.</p><form id="report-form" class="form-grid section-margin"><label class="row"><input type="checkbox" name="withDiary"> Включить дневник</label><button class="primary">Скачать TXT</button></form>');break;
+ case 'report-copy':try{await navigator.clipboard.writeText(report(state,false));toast('Отчёт скопирован без дневника')}catch{download('m4self-report.txt',report(state,false),'text/plain;charset=utf-8')}break;
+ case 'pin':pinDialog();break;
+ case 'pin-remove':pinDialog(true);break;
+ case 'lock':lock();break;
+ case 'install':if(installPrompt){await installPrompt.prompt();installPrompt=null}else showModal('Установка','<p class="note">Откройте m4self в Chrome → меню ⋮ → «Установить приложение» или «Добавить на главный экран». Если приложение уже установлено, откройте его с главного экрана.</p>');break;
+ }
+ }catch(err){console.error(err);toast('Не удалось выполнить действие')}
+});
+$('#close-modal').addEventListener('click',()=>dlg.close());
+document.addEventListener('change',async e=>{
+ if(locked)return;const el=e.target,{action,id,step}=el.dataset;
+ if(action==='toggle-task'){const t=byId('tasks',id);if(t){t.done=el.checked;commit()}}
+ if(action==='toggle-step'){const s=byId('goals',id)?.steps.find(x=>x.id===step);if(s){s.done=el.checked;commit()}}
+ if(action==='lesson'){state.lessons=state.lessons.filter(x=>x!==id);if(el.checked)state.lessons.push(id);persist()}
+ if(el.id==='area-filter'){areaFilter=el.value;render()}
+ if(el.id==='finance-month'&&el.value){financeMonth=el.value;render()}
+ if(el.id==='currency-switch'&&CURRENCY.includes(el.value)){state.settings.currency=el.value;commit()}
+ if(el.id==='notify-switch'){state.settings.notify=el.checked;commit();if(el.checked)remind()}
+ if(el.id==='import-file'&&el.files[0]){
+  try{const file=el.files[0];if(file.size>10000000)throw Error('Файл слишком большой');const next=validate(JSON.parse(await file.text()));if(confirm('Заменить все текущие записи данными из этой копии?')){state=next;editable=true;readError='';persist();if(state.settings.pin)lock();else{render();toast('Копия восстановлена')}}}catch(err){toast(err.message||'Не удалось импортировать файл')}finally{el.value=''}
+ }
+});
+document.addEventListener('submit',async e=>{
+ const f=e.target;e.preventDefault();
+ try{
+ if(f.id==='edit-form')await editSubmit(f);
+ if(f.id==='rates-form'){const d=new FormData(f);state.settings.rates={UAH:1,USD:d.get('USD')?Number(d.get('USD')):null,EUR:d.get('EUR')?Number(d.get('EUR')):null};state.settings.rateDate=today();commit()}
+ if(f.id==='report-form'){download('m4self-report-'+today()+'.txt',report(state,new FormData(f).has('withDiary')),'text/plain;charset=utf-8');dlg.close()}
+ if(f.id==='unlock-form'){const correct=await hashPin(f.querySelector('input').value)===state.settings.pin;if(correct){unlock();remind()}else{$('#unlock-error').textContent='Неверный PIN';f.querySelector('input').value=''}}
+ }catch(err){console.error(err);toast('Не удалось сохранить данные')}
+});
+let lastReminder='';
+function remind(){if(locked||!state.settings.notify||lastReminder===today())return;const count=state.tasks.filter(x=>!x.done&&x.due&&x.due<=today()).length;if(count){lastReminder=today();toast('Открытых задач на сегодня и раньше: '+count)}}
+window.addEventListener('hashchange',()=>{if(locked)return;const p=location.hash.slice(1);if(p!==page){page=VIEWS.some(x=>x[0]===p)||p==='more'?p:'home';render()}});
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)remind()});
+page=VIEWS.some(x=>x[0]===location.hash.slice(1))||location.hash==='#more'?location.hash.slice(1):'home';
+if(state.settings.pin)lock();else{render();remind()}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Офлайн-кэш недоступен',e));

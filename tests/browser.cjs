@@ -1,0 +1,31 @@
+const { chromium }=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});
+ const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const url=process.env.APP_URL||'http://127.0.0.1:8765/';
+ await p.goto(url);await p.locator('h1').waitFor();
+ const go=async k=>{await p.evaluate(k=>location.hash=k,k);await p.waitForTimeout(100)};
+ const add=async k=>p.locator('button[data-action=add][data-kind='+k+']').first().click();
+ const fill=async(n,v)=>p.locator('#edit-form [name='+n+']').fill(v);
+ const sel=async(n,v)=>p.locator('#edit-form [name='+n+']').selectOption(v);
+ const save=async()=>{await p.locator('#edit-form button[type=submit]').click();await p.locator('dialog').waitFor({state:'hidden'})};
+ await go('tasks');await add('tasks');await fill('title','Тест задачи');await sel('area','study');await save();assert.equal(await p.getByText('Тест задачи',{exact:true}).count(),1);await p.locator('[data-action=toggle-task]').check();await go('study');assert.equal(await p.getByText('Тест задачи',{exact:true}).count(),1);
+ await go('goals');await add('goals');await fill('title','Тест цели');await fill('steps','Этап один\nЭтап два');await save();await p.locator('[data-action=toggle-step]').first().check();assert.equal(await p.getByText('50%',{exact:true}).count(),1);
+ await go('finance');await add('transactions');await fill('title','Тест операции');await fill('category','Тест категория');await sel('type','income');await fill('amount','100');await sel('currency','USD');await save();assert.match(await p.locator('main').innerText(),/не включены/);await go('settings');await p.locator('#rates-form [name=USD]').fill('40');await p.locator('#rates-form button').click();await go('finance');assert.match(await p.locator('.big').innerText(),/4\s?000/);await p.locator('#currency-switch').selectOption('USD');assert.match(await p.locator('.big').innerText(),/100/);
+ await go('wishes');await add('wishes');await fill('title','Тест покупки');await fill('target','500');await fill('saved','100');await save();await p.locator('button[data-action=price]').click();await fill('price','450');await save();assert.match(await p.locator('main').innerText(),/450/);
+ await go('calendar');await add('events');await fill('title','Тест события');await save();assert.equal(await p.getByText('Тест события',{exact:true}).count(),1);
+ const ics=p.waitForEvent('download');await p.locator('[data-action=calendar-export]').click();assert.match((await ics).suggestedFilename(),/\.ics$/);
+ await go('diary');await add('diary');await fill('title','Секретный тест');await fill('text','НЕ В ОТЧЁТ');await save();await go('assistant');assert.ok(!(await p.locator('main').innerText()).includes('НЕ В ОТЧЁТ'));
+ await go('settings');const dl=p.waitForEvent('download');await p.locator('[data-action=backup-export]').click();const file=await dl;assert.match(file.suggestedFilename(),/\.json$/);const backup=await file.path();
+ await p.locator('[data-action=pin]').click();await fill('pin','1234');await fill('repeat','1234');await save();await p.locator('[data-action=lock]').click();assert.equal(await p.locator('#lock-screen').isVisible(),true);await p.locator('#unlock-form input').fill('1234');await p.locator('#unlock-form button').click();await p.locator('#lock-screen').waitFor({state:'hidden'});
+ await p.locator('[data-action=pin-remove]').click();await fill('old','1234');await save();
+ p.once('dialog',d=>d.accept());await p.locator('#import-file').setInputFiles(backup);await p.waitForTimeout(200);
+ await go('goals');assert.match(await p.locator('main').innerText(),/Тест цели/);
+ for(const k of ['home','calendar','tasks','goals','finance','wishes','study','architecture','work','media','statistics','diary','assistant','settings','more']){await go(k);assert.ok(await p.locator('h1').count());assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'overflow '+k)}
+ await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ await ctx.setOffline(true);await p.reload();await p.locator('h1').waitFor();await go('goals');assert.match(await p.locator('main').innerText(),/Тест цели/);
+ assert.deepEqual(errors,[]);await ctx.setOffline(false);await ctx.close();
+ const clean=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const screen=await clean.newPage();await screen.goto(url);await screen.locator('h1').waitFor();if(process.env.SCREENSHOT)await screen.screenshot({path:process.env.SCREENSHOT,fullPage:true});await browser.close();console.log('PASS: mobile CRUD, currency, goals, price history, calendar export, privacy, PIN, backup import, all screens, offline reload');
+})().catch(e=>{console.error(e);process.exit(1)});
