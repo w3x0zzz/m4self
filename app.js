@@ -1,4 +1,4 @@
-import {AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,hashPin,widgetSnapshot,buildAiPrompt,parseAiProposal,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
+import {DEFAULT_ACCENT,validAccent,accentPalette,AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,hashPin,widgetSnapshot,buildAiPrompt,parseAiProposal,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#modal');
 let state, readError='', editable=true;
 try{state=load(localStorage)}catch(e){state=initial();readError='Не удалось прочитать сохранение. Импортируйте резервную копию. Старые данные не перезаписываются.';editable=false}
@@ -32,7 +32,8 @@ function toast(t){clearTimeout(toastTimer);const el=$('#toast');el.textContent=t
 function persist(){if(!editable){toast('Сохранение отключено. Импортируйте резервную копию.');return false}try{save(localStorage,state);return true}catch{toast('Не удалось сохранить: проверьте свободное место.');return false}}
 function commit(){const ok=persist();render();if(ok)toast('Сохранено')}
 function nav(p){if(!VIEWS.some(x=>x[0]===p)&&p!=='more')p='home';page=p;window.location.hash=p;render();window.scrollTo(0,0)}
-function brand(){return '<div class="wordmark"><div class="brand-mark">m<span>4</span></div>m4self<span>.</span></div>'}
+function brand(){return '<button type="button" class="wordmark" data-action="nav" data-page="home" aria-label="m4self — на главную"><span class="brand-mark">m<span>4</span></span><span class="brand-name">m4self</span></button>'}
+function applyTheme(value=state.settings.accent){const style=document.documentElement?.style;if(!style)return;const p=accentPalette(value);for(const [k,v] of Object.entries({accent:p.text,purple:p.text,"accent-raw":p.raw,"accent-rgb":p.rgb,"accent-highlight":p.highlight}))style.setProperty("--"+k,v)}
 function navigation(){
  const make=(key,title,i)=>'<button data-action="nav" data-page="'+key+'" class="nav-btn '+(page===key?'active':'')+'" '+(page===key?'aria-current="page"':'')+'>'+ico(i)+'<span>'+esc(title)+'</span></button>';
  $('#sidebar').innerHTML=brand()+VIEWS.map(x=>make(...x)).join('');
@@ -40,6 +41,7 @@ function navigation(){
 }
 function syncWidget(){try{if(window.M4selfAndroid?.updateWidget)window.M4selfAndroid.updateWidget(JSON.stringify(editable?widgetSnapshot(state):{private:true,goals:0,due:{}}))}catch(e){console.warn("Виджет недоступен",e)}}
 function render(){
+ applyTheme();
  syncWidget();
  navigation();
  if(locked)return;
@@ -50,27 +52,26 @@ function stat(label,value,icon,sub=''){return panel('<div class="row between"><s
 function balance(){const t=totalConverted(state.transactions,state.settings.currency,state.settings.rates);return t}
 function renderHome(){
  const t=balance(), opens=state.tasks.filter(x=>!x.done), upcoming=opens.filter(x=>x.due&&x.due<=today()).sort((a,b)=>a.due.localeCompare(b.due)), ev=state.events.filter(x=>x.date===today()).sort((a,b)=>a.time.localeCompare(b.time));
- const featured=state.wishes.slice().sort((a,b)=>(b.priority==='high')-(a.priority==='high'))[0];
- return '<div class="date-label">'+esc(dateLong())+'</div>'+heading('Моё пространство','Твои дела и цели в одном месте.')+
- panel('<div class="row between"><small>Общий баланс · '+esc(state.settings.currency)+'</small>'+btn(state.settings.currency+' '+ico('right'),'nav','data-page="finance"','chip')+'</div><div class="big">'+esc(money(t.balance))+'</div><div class="note">'+(t.missing.length?'Без сумм в '+esc(t.missing.join(', '))+' — укажите курсы.':state.transactions.length?'По сохранённым операциям':'Добавьте первую операцию')+'</div><div class="row between subrow"><div><small>Доходы</small><div class="finance-stat positive">'+esc(money(t.income))+'</div></div><div class="right"><small>Расходы</small><div class="finance-stat">'+esc(money(t.expense))+'</div></div></div>','hero')+
- '<div class="grid section-margin">'+stat('Открытые задачи',opens.length,'check',upcoming.length+' на сегодня и раньше')+stat('Активные цели',state.goals.filter(x=>goalProgress(x)<100).length,'target')+'</div>'+
- section('На сегодня',linkPage('Календарь','calendar'))+panel(ev.length||upcoming.length?ev.map(eventRow).join('')+upcoming.slice(0,4).map(taskRow).join(''):empty('calendar','Свободный день','Добавьте событие или задачу.',add('Событие','events')))+
- section('Мой путь',linkPage('Все цели','goals'))+(state.goals.length?'<div class="stack">'+state.goals.slice(0,2).map(goalCard).join('')+'</div>':panel(empty('target','Первый шаг','Создайте цель и разделите её на небольшие этапы.',add('Цель','goals'))))+
- section('Покупки',linkPage('Список','wishes'))+(featured?wishCard(featured):panel(empty('bag','Что в планах?','Добавьте товар, желаемую цену и сумму накоплений.',add('Покупку','wishes'))))+
- section('Персональный обзор',linkPage('Открыть','assistant'))+panel('<div class="row start"><div class="stat-icon">'+ico('sparkles')+'</div><div class="grow"><h3>'+esc(overview()[0])+'</h3><p class="small note-value">'+esc(overview()[1])+'</p></div></div>');
+ const count=state.goals.filter(x=>goalProgress(x)<100).length;
+ const quick=(icon,title,sub,p)=>'<button class="home-shortcut" data-action="nav" data-page="'+p+'">'+ico(icon)+'<span class="grow">'+title+'</span><span class="shortcut-count">'+esc(sub)+'</span>'+ico('right')+'</button>';
+ return '<div class="home-date">'+esc(dateLong())+'</div>'+heading('Сегодня','')+
+ '<button class="balance-card metal" data-action="nav" data-page="finance" aria-label="Открыть финансы"><div class="row between"><small>Баланс · '+esc(state.settings.currency)+'</small>'+ico('right')+'</div><div class="balance-value">'+esc(money(t.balance))+'</div>'+(t.missing.length?'<p class="note">Не учтены валюты: '+esc(t.missing.join(', '))+'</p>':'')+'</button>'+
+ section('На сегодня',iconBtn('plus','add','data-kind="tasks"','Добавить задачу'))+
+ (ev.length||upcoming.length?panel(ev.slice(0,4).map(eventRow).join('')+upcoming.slice(0,4).map(taskRow).join('')+((ev.length>4||upcoming.length>4)?linkPage('Все дела','calendar'):'')+'','today-list'):'<div class="today-empty"><span>Нет запланированных дел</span>'+linkPage('Календарь','calendar')+'</div>')+
+ '<div class="home-shortcuts">'+quick('check','Задачи',opens.length,'tasks')+quick('target','Цели',count,'goals')+quick('bag','Покупки',state.wishes.length,'wishes')+'</div>';
 }
 function taskRow(x){
  return '<div class="item '+(x.done?'done':'')+'"><input class="task-check" type="checkbox" aria-label="Задача: '+esc(x.title)+'" data-action="toggle-task" data-id="'+esc(x.id)+'" '+(x.done?'checked':'')+'><div class="grow"><h3>'+esc(x.title)+'</h3><p>'+esc(AREAS[x.area])+(x.due?' · '+esc(ruDate(x.due)):'')+(x.priority==='high'?' · Важно':'')+'</p></div>'+iconBtn('edit','edit','data-kind="tasks" data-id="'+esc(x.id)+'"')+'</div>';
 }
 function renderTasks(){
  const filtered=state.tasks.filter(x=>(taskFilter==='all'||(taskFilter==='done'?x.done:!x.done))&&(areaFilter==='all'||x.area===areaFilter)).sort((a,b)=>Number(a.done)-Number(b.done)||Number(b.priority==='high')-Number(a.priority==='high')||(a.due||'9999').localeCompare(b.due||'9999'));
- return heading('Задачи','Организуйте дела по срокам и направлениям.',add('Задачу','tasks'))+'<div class="pill-row">'+[['open','Активные'],['done','Готовые'],['all','Все']].map(([k,v])=>btn(esc(v),'task-filter','data-value="'+k+'"','tab '+(taskFilter===k?'active':''))).join('')+'</div><label>Направление<select id="area-filter">'+opt([['all','Все направления'],...Object.entries(AREAS)],areaFilter)+'</select></label>'+section('Список · '+filtered.length)+panel(filtered.length?filtered.map(taskRow).join(''):empty('check','Задач пока нет','Добавьте первое дело.',add('Задачу','tasks')));
+ return heading('Задачи','',add('Задачу','tasks'))+'<div class="pill-row">'+[['open','Активные'],['done','Готовые'],['all','Все']].map(([k,v])=>btn(esc(v),'task-filter','data-value="'+k+'"','tab '+(taskFilter===k?'active':''))).join('')+'</div><label>Направление<select id="area-filter">'+opt([['all','Все направления'],...Object.entries(AREAS)],areaFilter)+'</select></label>'+section('Список · '+filtered.length)+panel(filtered.length?filtered.map(taskRow).join(''):empty('check','Задач пока нет','Добавьте первое дело.',add('Задачу','tasks')));
 }
 function goalCard(g){
  const pr=goalProgress(g);
  return panel(row('<div class="grow"><h3>'+esc(g.title)+'</h3><small>'+esc(ruDate(g.due))+'</small></div>'+labelChip(pr+'%')+iconBtn('edit','edit','data-kind="goals" data-id="'+esc(g.id)+'"'),'start')+pbar(pr)+(g.note?'<p class="details note">'+esc(g.note)+'</p>':'')+'<div class="section-margin">'+(g.steps.length?g.steps.map(s=>'<label class="item '+(s.done?'done':'')+'"><input type="checkbox" data-action="toggle-step" data-id="'+esc(g.id)+'" data-step="'+esc(s.id)+'" '+(s.done?'checked':'')+'><span class="grow">'+esc(s.title)+'</span></label>').join(''):'<p class="note">Добавьте этапы, чтобы отслеживать прогресс.</p>')+'</div>');
 }
-function renderGoals(){return heading('Мой путь','Цели и небольшие шаги к ним.',add('Цель','goals'))+(state.goals.length?'<div class="stack">'+state.goals.map(goalCard).join('')+'</div>':panel(empty('target','Начните с цели','Напишите, чего хотите достичь, и определите этапы.',add('Создать цель','goals'))))}
+function renderGoals(){return heading('Мой путь','',add('Цель','goals'))+(state.goals.length?'<div class="stack">'+state.goals.map(goalCard).join('')+'</div>':panel(empty('target','Начните с цели','Напишите, чего хотите достичь, и определите этапы.',add('Создать цель','goals'))))}
 function eventRow(x){return '<div class="item"><div class="event-time">'+esc(x.time||'Весь день')+'</div><div class="grow"><h3>'+esc(x.title)+'</h3>'+(x.note?'<p>'+esc(x.note)+'</p>':'')+'</div>'+iconBtn('edit','edit','data-kind="events" data-id="'+esc(x.id)+'"')+'</div>'}
 function renderCalendar(){
  const start=new Date(calendarMonth+'-01T12:00:00'), year=start.getFullYear(), m=start.getMonth(), first=(start.getDay()+6)%7, count=new Date(year,m+1,0).getDate();
@@ -160,15 +161,17 @@ function refreshAi(){
  const stop=$('#ai-stop');if(stop)stop.hidden=!s.busy;
 }
 function newAiChat(){aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative())window.M4selfAndroid.aiClear();refreshAi()}
-function renderAssistant(){const o=overview();return heading('ИИ и обзор','Qwen и сводка твоих данных.')+aiPanel()+section('Персональный обзор')+panel('<div class="row start"><div class="stat-icon">'+ico('sparkles')+'</div><div class="grow"><h2>'+esc(o[0])+'</h2><p class="note-value">'+esc(o[1])+'</p></div></div>','hero')+section('Отчёт')+panel('<pre class="pre">'+esc(report(state,false))+'</pre><div class="section-margin">'+btn(ico('download')+' Экспорт для ChatGPT','report-export','','primary wide')+'</div><button class="secondary wide section-margin" data-action="report-copy">Копировать отчёт</button>')}
+function renderAssistant(){const o=overview();return heading('ИИ и обзор','')+aiPanel()+section('Персональный обзор')+panel('<div class="row start"><div class="stat-icon">'+ico('sparkles')+'</div><div class="grow"><h2>'+esc(o[0])+'</h2><p class="note-value">'+esc(o[1])+'</p></div></div>','hero')+section('Отчёт')+panel('<pre class="pre">'+esc(report(state,false))+'</pre><div class="section-margin">'+btn(ico('download')+' Экспорт для ChatGPT','report-export','','primary wide')+'</div><button class="secondary wide section-margin" data-action="report-copy">Копировать отчёт</button>')}
 if(aiNative())setInterval(refreshAi,800);
-function renderMore(){return heading('Разделы','Все инструменты m4self.')+'<div class="menu-grid">'+VIEWS.filter(x=>!['home','calendar','tasks','finance'].includes(x[0])).map(([k,t,i])=>'<button class="menu-item" data-action="nav" data-page="'+k+'">'+ico(i)+'<span>'+esc(t)+'</span></button>').join('')+'</div>'}
+function renderMore(){return heading('Разделы','')+'<div class="menu-grid">'+VIEWS.filter(x=>!['home','calendar','tasks','finance'].includes(x[0])).map(([k,t,i])=>'<button class="menu-item" data-action="nav" data-page="'+k+'">'+ico(i)+'<span class="grow">'+esc(t)+'</span>'+ico('right')+'</button>').join('')+'</div>'}
+const ACCENTS=[['#B99AF9','Лаванда'],['#8BB9FD','Лёд'],['#67DDBB','Мята'],['#FFA2A6','Роза'],['#ECC18A','Золото'],['#C7CBD1','Серебро']];
+function themeSettings(s){const color=accentPalette(s.accent).raw;return panel('<div class="row between"><div><h3>Акцентный цвет</h3></div><label class="custom-color"><span id="accent-hex">'+esc(color.toUpperCase())+'</span><input id="accent-color" type="color" value="'+esc(color)+'" aria-label="Выбрать свой акцентный цвет"></label></div><div class="swatches">'+ACCENTS.map(([hex,title])=>'<button type="button" class="swatch" style="--swatch:'+hex+'" aria-label="'+title+'" aria-pressed="'+(color.toLowerCase()===hex.toLowerCase())+'" data-action="theme-preset" data-value="'+hex+'"></button>').join('')+'</div>');}
 function renderSettings(){
  const s=state.settings;let prior=null;try{prior=recoveryState(localStorage)}catch{}
- return heading('Настройки','Приложение и ваши данные.')+section('Валюты')+panel('<label>Основная валюта<select id="currency-switch">'+curOpts(s.currency)+'</select></label><p class="note section-margin">Курсы для сводных сумм — гривен за 1 единицу валюты. Сохраняются вручную. Исходные операции остаются в собственной валюте.</p><form id="rates-form" class="form-grid section-margin">'+field('1 USD в UAH','USD',s.rates.USD??'','number','min="0.000001" step="any"')+field('1 EUR в UAH','EUR',s.rates.EUR??'','number','min="0.000001" step="any"')+'<small>Обновлено: '+esc(s.rateDate||'Не указано')+'</small><button class="primary">Сохранить курсы</button></form>')+
+ return heading('Настройки','')+section('Внешний вид')+themeSettings(s)+section('Валюты')+panel('<label>Основная валюта<select id="currency-switch">'+curOpts(s.currency)+'</select></label><p class="note section-margin">Курсы для сводных сумм — гривен за 1 единицу валюты. Сохраняются вручную. Исходные операции остаются в собственной валюте.</p><form id="rates-form" class="form-grid section-margin">'+field('1 USD в UAH','USD',s.rates.USD??'','number','min="0.000001" step="any"')+field('1 EUR в UAH','EUR',s.rates.EUR??'','number','min="0.000001" step="any"')+'<small>Обновлено: '+esc(s.rateDate||'Не указано')+'</small><button class="primary">Сохранить курсы</button></form>')+
  section('Конфиденциальность')+panel('<div class="switch-row"><div><h3>PIN-код</h3><p class="note">Блокирует интерфейс при открытии. Не шифрует данные на устройстве.</p></div>'+btn(s.pin?'Изменить':'Включить','pin','','secondary small-btn')+'</div>'+ (s.pin?'<div class="row wrap section-margin">'+btn('Заблокировать','lock','','secondary small-btn')+btn('Убрать PIN','pin-remove','','secondary small-btn')+'</div>':'')+'<div class="line"></div><label class="switch-row"><div><h3>Напоминания в приложении</h3><p class="note">Показывать уведомление об открытых задачах на сегодня, когда приложение открыто. Фоновая доставка не подключена.</p></div><input type="checkbox" id="notify-switch" '+(s.notify?'checked':'')+'></label>')+
  section('Резервная копия')+panel('<p class="note">Данные хранятся в этом браузере. Сделайте резервную копию перед очисткой браузера или сменой устройства. Копия содержит личные записи, поэтому храните её приватно.</p><div class="stack section-margin">'+btn(ico('download')+' Скачать JSON','backup-export','','primary wide')+btn('Восстановить из JSON','backup-import','','secondary wide')+(prior?'<p class="note">Есть локальная копия до последнего импорта.</p>'+btn('Откатить последний импорт','backup-restore-previous','','secondary wide')+btn('Удалить копию до импорта','backup-discard-previous','','secondary wide'):'')+'<input id="import-file" type="file" accept=".json,application/json" hidden></div>')+
- section('Приложение')+panel('<div class="row between"><div><h3>m4self</h3><small>Версия 0.1.0</small></div>'+labelChip('PWA')+'</div><div class="line"></div><p class="note">В Chrome откройте меню ⋮ → «Установить приложение» или «Добавить на главный экран». После первой загрузки основные функции доступны без сети.</p><div class="section-margin">'+btn('Установить приложение','install','','secondary wide')+'</div>');
+ section('Приложение')+panel('<div class="row between"><div><h3>m4self</h3><small>Версия alpha 0.03</small></div>'+labelChip('PWA')+'</div><div class="line"></div><p class="note">В Chrome откройте меню ⋮ → «Установить приложение» или «Добавить на главный экран». После первой загрузки основные функции доступны без сети.</p><div class="section-margin">'+btn('Установить приложение','install','','secondary wide')+'</div>');
 }
 const labels={tasks:'Задача',goals:'Цель',events:'Событие',transactions:'Операция',budgets:'Лимит',wishes:'Покупка',diary:'Запись'};
 const textarea=(label,name,val='')=>'<label>'+esc(label)+'<textarea name="'+name+'" rows="4">'+esc(val)+'</textarea></label>';
@@ -234,6 +237,7 @@ document.addEventListener('click',async e=>{
  case 'ai-stop':if(aiNative())window.M4selfAndroid.aiStop();break;
  case 'ai-remove':if(aiNative()&&!readAi().busy&&confirm('Удалить локальную модель Qwen? Данные планировщика сохранятся.')){window.M4selfAndroid.aiRemove();newAiChat()}break;
  case 'nav':nav(b.dataset.page);break;
+ case 'theme-preset':if(validAccent(value)){state.settings.accent=value;commit()}break;
  case 'add':openForm(kind,'',b.dataset);break;
  case 'edit':openForm(kind,id);break;
  case 'delete':if(confirm('Удалить эту запись?')){state[kind]=state[kind].filter(x=>x.id!==id);dlg.close();commit()}break;
@@ -257,6 +261,7 @@ document.addEventListener('click',async e=>{
  }catch(err){console.error(err);toast('Не удалось выполнить действие')}
 });
 $('#close-modal').addEventListener('click',()=>dlg.close());
+document.addEventListener('input',e=>{if(locked||e.target.id!=='accent-color'||!validAccent(e.target.value))return;applyTheme(e.target.value);const label=$('#accent-hex');if(label)label.textContent=e.target.value.toUpperCase()});
 document.addEventListener('change',async e=>{
  if(locked)return;const el=e.target,{action,id,step}=el.dataset;
  if(action==='toggle-task'){const t=byId('tasks',id);if(t){t.done=el.checked;commit()}}
@@ -264,6 +269,7 @@ document.addEventListener('change',async e=>{
  if(action==='lesson'){state.lessons=state.lessons.filter(x=>x!==id);if(el.checked)state.lessons.push(id);persist()}
  if(el.id==='area-filter'){areaFilter=el.value;render()}
  if(el.id==='finance-month'&&el.value){financeMonth=el.value;render()}
+ if(el.id==='accent-color'&&validAccent(el.value)){state.settings.accent=el.value;commit()}
  if(el.id==='currency-switch'&&CURRENCY.includes(el.value)){state.settings.currency=el.value;commit()}
  if(el.id==='ai-context')aiContext=el.checked;
  if(el.id==='ai-mode')aiMode=el.value;

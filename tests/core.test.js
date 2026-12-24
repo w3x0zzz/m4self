@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initial,validate,load,save,convert,totalConverted,totals,goalProgress,wishProgress,report,safeUrl,calendarICS,hashPin} from '../core.js';
+import {DEFAULT_ACCENT,accentPalette,validAccent,initial,validate,load,save,convert,totalConverted,totals,goalProgress,wishProgress,report,safeUrl,calendarICS,hashPin} from '../core.js';
 test('empty data and valid round-trip',()=>{let value;const store={getItem:()=>value,setItem:(_,v)=>value=v};const s=initial();save(store,s);assert.deepEqual(load(store),s);assert.equal(s.transactions.length,0);assert.throws(()=>validate({version:2}));});
 test('currency preservation, missing rates and balance',()=>{const ts=[{type:'income',amount:100,currency:'USD'},{type:'expense',amount:400,currency:'UAH'}];assert.equal(totals(ts).USD.balance,100);assert.deepEqual(totalConverted(ts,'UAH',{UAH:1,USD:null}),{income:0,expense:400,balance:-400,missing:['USD']});assert.equal(totalConverted(ts,'UAH',{UAH:1,USD:40}).balance,3600);assert.equal(convert(100,'USD','EUR',{USD:40,EUR:50}),80)});
 test('goals and savings',()=>{assert.equal(goalProgress({steps:[{done:true},{done:false}]}),50);assert.equal(wishProgress({saved:250,target:1000}),25)});
@@ -57,3 +57,5 @@ test('backup import validates before write and permits undo',async()=>{
  assert.match(backupSummary(old),/Задачи: 1/);
  assert.deepEqual(restorePrevious(storage),old);assert.equal(recoveryState(storage),null);
 });
+
+test('accent persists, migrates older backups, and rejects unsafe styles',()=>{const s=initial();delete s.settings.accent;assert.equal(validate(s).settings.accent,DEFAULT_ACCENT);s.settings.accent='#00FFAA';assert.equal(validate(s).settings.accent,'#00FFAA');assert.equal(accentPalette('#000000').rgb,'0, 0, 0');assert.notEqual(accentPalette('#000000').text,'rgb(0, 0, 0)');assert.equal(validAccent('red;display:none'),false);s.settings.accent='red;display:none';assert.throws(()=>validate(s));});

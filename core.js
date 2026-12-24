@@ -1,9 +1,19 @@
 export const SCHEMA=1;
+export const DEFAULT_ACCENT='#B99AF9';
+export const validAccent=x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x);
+export function accentPalette(value){
+ const hex=validAccent(value)?value:DEFAULT_ACCENT;
+ const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16));
+ const mix=(t)=>rgb.map(v=>Math.round(v+(255-v)*t));
+ const luminance=arr=>arr.reduce((sum,v,i)=>{const a=v/255;return sum+[.2126,.7152,.0722][i]*(a<=.04045?a/12.92:((a+.055)/1.055)**2.4)},0);
+ let t=0;while(luminance(mix(t))<.32&&t<1)t+=.05;
+ return {raw:hex,rgb:rgb.join(', '),text:'rgb('+mix(t).join(', ')+')',highlight:'rgb('+mix(Math.max(t,.45)).join(', ')+')'};
+}
 export const CURRENCY=['UAH','USD','EUR'];
 export const AREAS={personal:'Личное',study:'Учёба и НМТ',architecture:'Архитектурный рисунок',work:'Работа и фриланс',media:'Медийка и стриминг'};
 export const uid=()=>globalThis.crypto?.randomUUID?.()??Date.now().toString(36)+Math.random().toString(36).slice(2);
 export function dayKey(date=new Date()){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-')}
-export function initial(){return {version:SCHEMA,settings:{currency:'UAH',rates:{UAH:1,USD:null,EUR:null},rateDate:'',pin:null,notify:false,diaryInReport:false},tasks:[],goals:[],events:[],transactions:[],budgets:[],wishes:[],diary:[],lessons:[]}}
+export function initial(){return {version:SCHEMA,settings:{currency:'UAH',rates:{UAH:1,USD:null,EUR:null},rateDate:'',pin:null,notify:false,diaryInReport:false,accent:DEFAULT_ACCENT},tasks:[],goals:[],events:[],transactions:[],budgets:[],wishes:[],diary:[],lessons:[]}}
 const arrays=['tasks','goals','events','transactions','budgets','wishes','diary','lessons'];
 const isObj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const string=x=>typeof x==='string';
@@ -13,6 +23,7 @@ const currency=x=>CURRENCY.includes(x);
 export function validate(data){
  if(!isObj(data)||data.version!==SCHEMA||!isObj(data.settings))throw Error('Неподдерживаемый формат резервной копии.');
  const s=data.settings;
+ if(s.accent!==undefined&&!validAccent(s.accent))throw Error('Некорректный акцент.');
  if(!currency(s.currency)||!isObj(s.rates)||s.rates.UAH!==1||!['USD','EUR'].every(k=>s.rates[k]===null||(money(s.rates[k])&&s.rates[k]>0))||!(s.pin==null||/^[a-f0-9]{64}$/.test(s.pin))||typeof s.notify!=='boolean'||typeof s.diaryInReport!=='boolean')throw Error('Некорректные настройки.');
  const seen=new Set();
  const item=(x,checks)=>isObj(x)&&string(x.id)&&x.id.length<150&&!seen.has(x.id)&&seen.add(x.id)&&checks(x);
