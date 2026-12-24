@@ -49,7 +49,7 @@ Java_app_m4self_planner_AiEngine_nativeGenerate(JNIEnv *env,jclass owner,jbyteAr
         cp.n_ctx=2048;cp.n_batch=1600;cp.n_ubatch=256;cp.n_threads=4;cp.n_threads_batch=4;
         using C=std::unique_ptr<llama_context,decltype(&llama_free)>;
         C ctx(llama_init_from_model(model.get(),cp),llama_free);
-        if(!ctx)throw std::runtime_error("Не хватает памяти для запуска Qwen.");
+        if(!ctx)throw std::runtime_error("Не хватает памяти для запуска ИИ.");
         using S=std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)>;
         S sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()),llama_sampler_free);
         llama_sampler_chain_add(sampler.get(),llama_sampler_init_top_k(20));
@@ -77,6 +77,6 @@ Java_app_m4self_planner_AiEngine_nativeGenerate(JNIEnv *env,jclass owner,jbyteAr
         return result(env,answer);
     } catch(const std::exception &e) {
         // Java strings from UTF-8 bytes avoid JNI modified-UTF-8 conversion of generated text.
-        return result(env,std::string("Ошибка Qwen: ")+e.what());
-    } catch(...) {return result(env,"Ошибка запуска Qwen.");}
+        return result(env,std::string("Ошибка ИИ: ")+e.what());
+    } catch(...) {return result(env,"Ошибка запуска ИИ.");}
 }

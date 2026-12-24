@@ -12,7 +12,7 @@ const assert=require('node:assert/strict');
   await p.locator('#profile-form [name=widgetDetails]').check();
   await p.locator('#profile-form button[type=submit]').click();
   await p.locator('dialog').waitFor({state:'hidden'});
-  assert.equal(await p.locator('#main h1').innerText(),'ИИ и обзор');
+  assert.equal(await p.locator('#main h1').innerText(),'ИИ');
   await p.locator('#ai-form [name=question]').fill('запланируй завтра в 15:00: Тестовое событие');
   await p.locator('#ai-send').click();
   await p.locator('[data-action="ai-apply"]').click();

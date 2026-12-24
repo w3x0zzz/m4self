@@ -14,6 +14,8 @@ BUILD="$PWD/android/out"
 rm -rf "$BUILD"; mkdir -p "$BUILD/assets" "$BUILD/classes" "$BUILD/dex" "$BUILD/gen"
 cp index.html styles.css app.js core.js manifest.webmanifest sw.js "$BUILD/assets/"
 cp -r icons "$BUILD/assets/"
+bash android/prepare-font.sh
+cp -r fonts "$BUILD/assets/"
 if [[ -f android/native-cache/llama/LICENSE ]]; then cp android/native-cache/llama/LICENSE "$BUILD/assets/llama-LICENSE.txt"; fi
 python3 - "$BUILD/assets/app.js" <<'PY'
 from pathlib import Path

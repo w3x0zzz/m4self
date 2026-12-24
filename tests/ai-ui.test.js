@@ -16,7 +16,7 @@ test('Qwen proposal requires opening and explicitly saving the draft',async()=>{
  await import('../app.js');
  const click=async dataset=>handlers.click({preventDefault(){},target:{closest:()=>({dataset})}});
  await click({action:'nav',page:'assistant'});
- assert.match(get('#main').innerHTML,/Qwen/);
+ assert.match(get('#main').innerHTML,/Личный помощник/);
  const modal=get('#modal');Object.assign(modal,{open:false,showModal(){this.open=true},close(){this.open=false}});
  globalThis.FormData=class {constructor(f){this.f=f}get(k){return this.f.values[k]??null}has(k){return Object.hasOwn(this.f.values,k)}};
  await handlers.submit({preventDefault(){},target:{id:'ai-form',values:{question:'Добавь дело',mode:'task',useContext:'on'},querySelector:()=>({value:''})}});

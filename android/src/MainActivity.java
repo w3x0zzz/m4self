@@ -35,7 +35,7 @@ public final class MainActivity extends Activity {
     private static final int PICK = 21, SAVE = 22, MODEL_PICK = 23, MIC_PERMISSION = 24;
     private static final Set<String> FILES = new HashSet<>(Arrays.asList(
         "index.html","styles.css","app.js","core.js","manifest.webmanifest","sw.js",
-        "icons/icon.svg","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png"));
+        "fonts/Manrope.ttf","icons/icon.svg","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png"));
     private WebView web;
     private AiEngine ai;
     private LocalVault vault;
@@ -60,7 +60,7 @@ public final class MainActivity extends Activity {
         if (!FILES.contains(file)) return error();
         String mime = file.endsWith(".js") ? "application/javascript" :
             file.endsWith(".css") ? "text/css" : file.endsWith(".html") ? "text/html" :
-            file.endsWith(".svg") ? "image/svg+xml" : file.endsWith(".png") ? "image/png" :
+            file.endsWith(".ttf") ? "font/ttf" : file.endsWith(".svg") ? "image/svg+xml" : file.endsWith(".png") ? "image/png" :
             "application/manifest+json";
         try {
             InputStream in = getAssets().open(file);
@@ -68,8 +68,8 @@ public final class MainActivity extends Activity {
             headers.put("X-Content-Type-Options", "nosniff");
             headers.put("Cache-Control", "no-store");
             if (file.endsWith(".html")) headers.put("Content-Security-Policy",
-                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'");
-            return new WebResourceResponse(mime, file.endsWith(".png") ? null : "utf-8", 200, "OK", headers, in);
+                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'");
+            return new WebResourceResponse(mime, (file.endsWith(".png")||file.endsWith(".ttf")) ? null : "utf-8", 200, "OK", headers, in);
         } catch (Exception e) { return error(); }
     }
     private void external(Uri uri) {
@@ -161,10 +161,7 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface public String aiStatus() { return ai.state(); }
         @JavascriptInterface public void aiDownload(String model) {
-            String url = "large".equals(model)
-                ? "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
-                : "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf";
-            runOnUiThread(() -> external(Uri.parse(url)));
+            if("small".equals(model)||"large".equals(model))ai.downloadModel("large".equals(model));
         }
         @JavascriptInterface public void aiImport() {
             runOnUiThread(() -> {

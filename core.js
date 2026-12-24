@@ -233,8 +233,10 @@ export function quickDraft(input,now=new Date()){
  }
  return {kind:'tasks',draft:{title,due:day,area:'personal',priority:'normal',note:''}};
 }
-export function displayAiAnswer(answer){
- return String(answer??'').replace(/<think>[\s\S]*?(?:<\/think>|$)/gi,'').replace(/<\/?think>/gi,'').replace(/^\s*ACTION_JSON:.*$/gm,'').trim();
+export function displayAiAnswer(answer,question){
+ const result=String(answer??'').replace(/<think>[\s\S]*?(?:<\/think>|$)/gi,'').replace(/<\/?think>/gi,'').replace(/^\s*ACTION_JSON:.*$/gm,'').trim();
+ if(question!==undefined&&!/дат|сегодня|завтра|когда|число|\d{4}-\d{2}-\d{2}/i.test(question))return result.replace(/^((?:Привет|Здравствуйте)[!,. ]*)\d{4}-\d{2}-\d{2}[.! ]*/i,'$1').replace(/^\s*\d{4}-\d{2}-\d{2}[.! ]*$/gm,'').trim();
+ return result;
 }
 // Restore is transactional: validate first, save old data before replacing it.
 const DATA_KEY='m4self-v1', RECOVERY_KEY='m4self-before-import-v1';

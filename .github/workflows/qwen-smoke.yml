@@ -10,7 +10,11 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [small, large]
     steps:
       - uses: actions/checkout@v4
       - name: Build the same JNI inference code for host
@@ -20,8 +24,14 @@ jobs:
           cmake --build /tmp/qwen-smoke --target m4selfai --parallel 4
       - name: Download public model and verify hash
         run: |
-          curl -fL --retry 2 --max-time 300 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf' -o /tmp/qwen.gguf
-          echo 'b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e  /tmp/qwen.gguf' | sha256sum -c
+          mkdir -p /tmp/qwen-smoke/classes
+          javac -encoding UTF-8 -d /tmp/qwen-smoke/classes android/src/ModelDownload.java tests/qwen/DownloadModel.java
+          timeout 450 java -cp /tmp/qwen-smoke/classes app.m4self.planner.DownloadModel ${{ matrix.model }} /tmp/qwen.gguf
+          if [[ '${{ matrix.model }}' == 'large' ]]; then
+            echo 'd2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5  /tmp/qwen.gguf' | sha256sum -c
+          else
+            echo 'b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e  /tmp/qwen.gguf' | sha256sum -c
+          fi
       - name: Run real inference on synthetic data
         run: |
           javac -encoding UTF-8 -d /tmp/qwen-smoke/classes tests/qwen/AiEngine.java

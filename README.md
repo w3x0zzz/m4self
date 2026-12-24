@@ -15,16 +15,16 @@ A minimal AMOLED interface with liquid-metal accents, a customizable color palet
 - **Wishlist:** priorities, target prices, savings progress, and manual price history.
 - **Focus areas:** studies, exams, architectural drawing, freelance work, content creation, and streaming.
 - **Private journal:** entries stored locally, excluded from AI context and reports by default.
-- **On-device assistant:** optional Qwen3 0.6B or 1.7B, running natively through llama.cpp. The release also offers an offline ZIP kit containing the APK and the verified compact 0.6B model. Suggested events, tasks, goals, expenses and wishlist records require explicit confirmation. Simple explicit scheduling commands also work without model weights.
+- **On-device assistant:** optional Qwen3 0.6B or 1.7B, running natively through llama.cpp. The assistant installs a verified model directly on request, and supports optional offline file import. Suggested events, tasks, goals, expenses and wishlist records require explicit confirmation. Simple explicit scheduling commands also work without model weights.
 - **Voice input:** Russian on-device Android speech recognition where supported (Android 12+ with the local language pack). Microphone permission is requested only when using voice; the transcript is editable and not sent automatically. No remote speech fallback.
 - **Android widget:** a translucent schedule card with a live clock, date, current/next event and task/goal counts. Event titles are opt-in and all planner details are hidden when a PIN is enabled. The local widget snapshot is encrypted; event refreshes are subject to Android scheduling limits.
 - **Backups:** portable JSON export/import with a recoverable pre-import copy, plus optional text and calendar exports.
 
-The application interface is currently in Russian. This repository documentation is in English.
+The application interface is currently in Russian and uses the bundled Manrope font (SIL Open Font License 1.1). This repository documentation is in English.
 
 ## Privacy and security
 
-The Android app is designed to work offline. It has **no INTERNET permission**, no account system, no analytics SDK, and no server-side storage. External shop and model-download links open in your browser only when you choose them.
+The Android app is designed to work offline. It has no account system, analytics SDK, or server-side storage. Internet permission is used only for an explicitly requested, HTTPS model download from the official model host. All chat inference, planner data and speech remain local; WebView network loads are blocked.
 
 Starting with alpha 0.05, planner records and the pre-import recovery copy are encrypted using **AES-256-GCM**, with an app-bound key generated in the Android Keystore. Previous versions' browser storage is moved to the encrypted vault and removed from active WebView storage only after a successful read-back. Errors do not silently create an empty replacement. The optional PIN uses a salted PBKDF2 verifier; PIN-protected screens block ordinary screenshots and recent-app previews, and lock again after a minute away from the app. A short in-session cooldown follows repeated failed unlock attempts.
 
@@ -34,7 +34,7 @@ The Android Keystore key is device/app-installation bound. **Deleting app data o
 
 1. Download the matching APK, or the APK + Qwen AI ZIP kit, from [Releases](https://github.com/w3x0zzz/m4self/releases). Extract the ZIP before installation.
 2. Open it on an Android 8.0+ ARM64 device. Android may ask whether to allow your browser or file manager to install this app.
-3. For the AI kit, open the in-app assistant, choose “Подключить модель из файлов”, select the extracted GGUF, and wait for verification. The original model file may be deleted after successful import.
+3. Open the assistant and tap “Установить ИИ”; the verified model downloads into private app storage automatically. Existing models remain installed. Optional file import remains available in settings.
 4. When updating a previously signed m4self installation, install over the existing app to preserve data. Do not uninstall just to resolve an update error without first exporting a backup.
 
 For the PWA, open the [web edition](https://w3x0zzz.github.io/m4self/) in Chrome and use its install/add-to-home-screen option. The two editions have separate local storage.
