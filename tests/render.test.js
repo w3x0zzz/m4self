@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 test('all views render from blank device data, without a DOM engine',async()=>{
- const nodes=new Map();
- const get=sel=>{if(!nodes.has(sel))nodes.set(sel,{innerHTML:'',hidden:true,addEventListener(){}});return nodes.get(sel)};
+ const nodes=new Map(), navStyle=new Map();
+ const get=sel=>{if(!nodes.has(sel))nodes.set(sel,{innerHTML:'',hidden:true,style:{setProperty:(k,v)=>navStyle.set(k,v)},addEventListener(){}});return nodes.get(sel)};
  const handlers={}, styles=new Map();let saved;
  globalThis.document={documentElement:{style:{setProperty:(k,v)=>styles.set(k,v)}},querySelector:get,addEventListener:(k,fn)=>handlers[k]=fn};
  globalThis.window={addEventListener(){},location:{hash:''},scrollTo(){}};
@@ -12,6 +12,8 @@ test('all views render from blank device data, without a DOM engine',async()=>{
  for(const p of ['home','calendar','tasks','goals','finance','wishes','study','architecture','work','media','statistics','diary','assistant','settings','more']){
   await handlers.click({preventDefault(){},target:{closest:()=>({dataset:{action:'nav',page:p}})}});
   assert.match(get('#main').innerHTML,/<h1>[^<]+<\/h1>/,p);
+  if(p!=='home')assert.match(get('#main').innerHTML,/view-content view-enter/,p);
+  assert.equal(navStyle.get('--nav-index'),String(({home:0,calendar:1,tasks:2,finance:3})[p]??4));
  }
  assert.match(get('#mobile-nav').innerHTML,/data-page="finance"/);
  await handlers.click({preventDefault(){},target:{closest:()=>({dataset:{action:'nav',page:'settings'}})}});
@@ -19,6 +21,8 @@ test('all views render from blank device data, without a DOM engine',async()=>{
  await handlers.click({preventDefault(){},target:{closest:()=>({dataset:{action:'theme-preset',value:'#67DDBB'}})}});
  assert.equal(JSON.parse(saved).settings.accent,'#67DDBB');
  assert.equal(styles.get('--accent-raw'),'#67DDBB');
+ assert.match(get('#main').innerHTML,/class="view-content"/,'saving does not replay page entry');
+ assert.match(get('#mobile-nav').innerHTML,/data-page="more" class="nav-btn active"/);
  await handlers.change({target:{id:'accent-color',value:'#132234',dataset:{}}});
  assert.equal(JSON.parse(saved).settings.accent,'#132234');
  assert.equal(styles.get('--accent-rgb'),'19, 34, 52');

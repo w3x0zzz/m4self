@@ -81,3 +81,41 @@ dialog{background:linear-gradient(150deg,#1c1d21,#0c0d0f);border-color:#ffffff30
 .swatch[aria-pressed=true]{box-shadow:0 0 0 2px var(--accent)}
 @media(min-width:850px){.main{padding-top:28px}.home-shortcuts,.balance-card,.today-list,.today-empty{max-width:680px}.menu-grid{max-width:680px}.sidebar .nav-btn{min-height:42px}}
 @media(max-width:350px){.main{padding-left:12px;padding-right:12px}.nav-btn{font-size:9px}.swatch{width:36px;height:36px}}
+
+/* Alpha 0.04 — motion on demand, no perpetual animations. */
+:root{--ease-out:cubic-bezier(.16,1,.3,1);--ease-spring:cubic-bezier(.22,.85,.28,1.08);--motion-fast:140ms;--motion-page:280ms}
+.view-content{min-width:0}
+.view-enter{animation:view-in var(--motion-page) var(--ease-out) both}
+@keyframes view-in{from{opacity:.35;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* The selection pill stays mounted as the view changes. */
+.mobile-nav{gap:0;isolation:isolate}
+.mobile-nav::before{content:"";position:absolute;z-index:-1;left:4px;top:5px;bottom:5px;width:calc((100% - 8px)/5);border-radius:19px;pointer-events:none;transform:translateX(calc(var(--nav-index,0)*100%));background:linear-gradient(145deg,rgba(var(--accent-rgb),.19),#ffffff04 75%);box-shadow:inset 0 1px 0 #ffffff35,inset 0 -1px 0 #ffffff0c;transition:transform 300ms var(--ease-spring),background-color 200ms ease}
+.mobile-nav .nav-btn{position:relative;z-index:1;flex:1 1 0;transition:color 160ms ease,transform var(--motion-fast) var(--ease-out)}
+.mobile-nav .nav-btn.active{background:none;box-shadow:none}
+.mobile-nav .nav-btn svg{transition:transform 220ms var(--ease-spring)}
+.mobile-nav .nav-btn:active svg{transform:scale(.88)}
+/* Touch feedback is immediate; no navigation or saving is delayed. */
+button{transition:transform var(--motion-fast) var(--ease-out),background-color 180ms ease,color 180ms ease,border-color 180ms ease,box-shadow 180ms ease}
+button:active:not(:disabled){transform:scale(.97)}
+.wordmark:active:not(:disabled){transform:scale(.96)}
+.primary:active:not(:disabled),.icon-btn:active:not(:disabled),.swatch:active:not(:disabled){transform:scale(.93)}
+.home-shortcut:active:not(:disabled),.menu-item:active:not(:disabled){transform:translateX(2px);background:#ffffff08}
+input,select,textarea{transition:border-color 180ms ease,box-shadow 180ms ease}
+input:focus,select:focus,textarea:focus{border-color:rgba(var(--accent-rgb),.58)}
+/* A single subtle metallic reflection, clipped to the actual metal surface. */
+.balance-card,.hero{position:relative;overflow:hidden}
+.balance-card::after,.hero::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(113deg,transparent 28%,#ffffff13 49%,#ffffff05 55%,transparent 73%);transform:translateX(-105%)}
+.view-enter .balance-card::after,.view-enter .hero::after{animation:metal-reflection 740ms 45ms var(--ease-out) both}
+@keyframes metal-reflection{0%{opacity:0;transform:translateX(-105%)}22%{opacity:.9}100%{opacity:0;transform:translateX(105%)}}
+.view-enter .progress>div{transform-origin:left center;animation:progress-in 460ms var(--ease-out) both}
+@keyframes progress-in{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+dialog[open]{animation:dialog-in 260ms var(--ease-out) both}
+dialog[open]::backdrop{animation:backdrop-in 200ms ease both}
+@keyframes dialog-in{from{opacity:0;transform:translateY(13px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes backdrop-in{from{opacity:0}to{opacity:1}}
+.toast:not([hidden]){animation:toast-in 220ms var(--ease-out) both}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,8px) scale(.97)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+/* New chat messages slide in only when the chat is rendered. */
+.view-enter .ai-bubble{animation:view-in 220ms var(--ease-out) both}
+/* Respect Android/browser accessibility preferences, including keyframes. */
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}button:active:not(:disabled),.mobile-nav .nav-btn:active svg{transform:none!important}}
