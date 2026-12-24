@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.m4self.planner" android:versionCode="9" android:versionName="alpha 0.05">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.m4self.planner" android:versionCode="10" android:versionName="alpha 0.06">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
     <application android:label="m4self" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:extractNativeLibs="true" android:allowBackup="false" android:usesCleartextTraffic="false" android:debuggable="false">

@@ -8,13 +8,16 @@ A minimal AMOLED interface with liquid-metal accents, a customizable color palet
 
 ## Features
 
+- **Local profile:** optional name, focus, goal and response style; no email, account, or server. One local profile per installation.
+
 - **Daily planning:** tasks, calendar events, goals with milestones, and a compact dashboard.
 - **Personal finance:** income, expenses, budgets, savings, and UAH / USD / EUR support with manually managed exchange rates.
 - **Wishlist:** priorities, target prices, savings progress, and manual price history.
 - **Focus areas:** studies, exams, architectural drawing, freelance work, content creation, and streaming.
 - **Private journal:** entries stored locally, excluded from AI context and reports by default.
-- **On-device assistant:** optional Qwen3 0.6B or 1.7B, running natively through llama.cpp. Model files are downloaded separately and verified before import. Suggested task and goal changes require explicit confirmation.
-- **Android widget:** upcoming task counts and goal counts, hidden when the PIN is enabled.
+- **On-device assistant:** optional Qwen3 0.6B or 1.7B, running natively through llama.cpp. The release also offers an offline ZIP kit containing the APK and the verified compact 0.6B model. Suggested events, tasks, goals, expenses and wishlist records require explicit confirmation. Simple explicit scheduling commands also work without model weights.
+- **Voice input:** Russian on-device Android speech recognition where supported (Android 12+ with the local language pack). Microphone permission is requested only when using voice; the transcript is editable and not sent automatically. No remote speech fallback.
+- **Android widget:** a translucent schedule card with a live clock, date, current/next event and task/goal counts. Event titles are opt-in and all planner details are hidden when a PIN is enabled. The local widget snapshot is encrypted; event refreshes are subject to Android scheduling limits.
 - **Backups:** portable JSON export/import with a recoverable pre-import copy, plus optional text and calendar exports.
 
 The application interface is currently in Russian. This repository documentation is in English.
@@ -29,9 +32,10 @@ The Android Keystore key is device/app-installation bound. **Deleting app data o
 
 ## Install
 
-1. Download the matching APK from [Releases](https://github.com/w3x0zzz/m4self/releases).
+1. Download the matching APK, or the APK + Qwen AI ZIP kit, from [Releases](https://github.com/w3x0zzz/m4self/releases). Extract the ZIP before installation.
 2. Open it on an Android 8.0+ ARM64 device. Android may ask whether to allow your browser or file manager to install this app.
-3. When updating a previously signed m4self installation, install over the existing app to preserve data. Do not uninstall just to resolve an update error without first exporting a backup.
+3. For the AI kit, open the in-app assistant, choose “Подключить модель из файлов”, select the extracted GGUF, and wait for verification. The original model file may be deleted after successful import.
+4. When updating a previously signed m4self installation, install over the existing app to preserve data. Do not uninstall just to resolve an update error without first exporting a backup.
 
 For the PWA, open the [web edition](https://w3x0zzz.github.io/m4self/) in Chrome and use its install/add-to-home-screen option. The two editions have separate local storage.
 
@@ -46,4 +50,4 @@ For the PWA, open the [web edition](https://w3x0zzz.github.io/m4self/) in Chrome
 
 ## Current limitations
 
-Active development: manual exchange rates and prices, in-app reminders only, no cloud synchronization, no automatic price monitoring, and no built-in encrypted backup file format. Qwen availability and speed depend on device memory and the imported model.
+Active development: manual exchange rates and prices, in-app reminders only, no cloud synchronization, no automatic price monitoring, and no built-in encrypted backup file format. Qwen availability and speed depend on device memory and the imported model. Voice recognition depends on the device’s local Russian speech support. Weather, alarms, cloud profiles, and multiple isolated profiles on one installation are not yet implemented.

@@ -32,13 +32,14 @@ import java.util.Set;
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String ROOT = "https://" + HOST + "/";
-    private static final int PICK = 21, SAVE = 22, MODEL_PICK = 23;
+    private static final int PICK = 21, SAVE = 22, MODEL_PICK = 23, MIC_PERMISSION = 24;
     private static final Set<String> FILES = new HashSet<>(Arrays.asList(
         "index.html","styles.css","app.js","core.js","manifest.webmanifest","sw.js",
         "icons/icon.svg","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png"));
     private WebView web;
     private AiEngine ai;
     private LocalVault vault;
+    private VoiceInput voice;
     private ValueCallback<Uri[]> picker;
     private String pendingExport;
     private boolean saving;
@@ -80,6 +81,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         ai = new AiEngine(this);
         vault = new LocalVault(this);
+        voice = new VoiceInput(this);
         // Until the trusted local UI has loaded its privacy preference, hide window snapshots.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         WebView.setWebContentsDebuggingEnabled(false);
@@ -138,9 +140,18 @@ public final class MainActivity extends Activity {
         web.loadUrl(ROOT + "index.html");
     }
     private final class NativeBridge {
-        @JavascriptInterface public String vaultRead(String slot) { return vault.read(slot); }
-        @JavascriptInterface public boolean vaultWrite(String slot,String value) { return vault.write(slot,value); }
-        @JavascriptInterface public boolean vaultRemove(String slot) { return vault.remove(slot); }
+        @JavascriptInterface public String vaultRead(String slot) { return LocalVault.plannerSlot(slot)?vault.read(slot):"{\"ok\":false}"; }
+        @JavascriptInterface public boolean vaultWrite(String slot,String value) { return LocalVault.plannerSlot(slot)&&vault.write(slot,value); }
+        @JavascriptInterface public boolean vaultRemove(String slot) { return LocalVault.plannerSlot(slot)&&vault.remove(slot); }
+        @JavascriptInterface public String voiceStatus() { return voice.status(); }
+        @JavascriptInterface public void voiceStart() {
+            runOnUiThread(() -> {
+                if(!voice.available())return;
+                if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)voice.start();
+                else {voice.message("Разреши микрофон для локального распознавания.");requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},MIC_PERMISSION);}
+            });
+        }
+        @JavascriptInterface public void voiceCancel() {runOnUiThread(()->voice.cancel());}
         @JavascriptInterface public void privateScreen(boolean enabled) {
             runOnUiThread(() -> {
                 if (enabled) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -222,6 +233,15 @@ public final class MainActivity extends Activity {
             }
         }
     }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==MIC_PERMISSION){
+            if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)voice.start();
+            else voice.message("Микрофон не разрешён. Можно ввести текст вручную.");
+        }
+    }
+    @Override protected void onStop(){if(voice!=null)voice.cancel();super.onStop();}
+    @Override protected void onDestroy(){if(voice!=null)voice.cancel();super.onDestroy();}
     @Override protected void onPause() {
         backgroundAt=android.os.SystemClock.elapsedRealtime();
         super.onPause();

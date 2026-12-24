@@ -119,3 +119,9 @@ dialog[open]::backdrop{animation:backdrop-in 200ms ease both}
 .view-enter .ai-bubble{animation:view-in 220ms var(--ease-out) both}
 /* Respect Android/browser accessibility preferences, including keyframes. */
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}button:active:not(:disabled),.mobile-nav .nav-btn:active svg{transform:none!important}}
+
+/* Personal setup and a concise assistant composer. */
+.ai-composer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px}
+.ai-composer button{min-height:46px}
+#profile-form textarea{min-height:76px}
+#voice-status{min-height:18px}

@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
  const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});
  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
  const url=process.env.APP_URL||'http://127.0.0.1:8765/';
- await p.goto(url);await p.locator('h1').waitFor();
+ await p.goto(url);await p.locator('#main h1').waitFor();await p.locator('[data-action=profile-skip]').click();
  const go=async k=>{await p.evaluate(k=>location.hash=k,k);await p.waitForTimeout(100)};
  const add=async k=>p.locator('button[data-action=add][data-kind='+k+']').first().click();
  const fill=async(n,v)=>p.locator('#edit-form [name='+n+']').fill(v);
@@ -25,7 +25,7 @@ const assert=require('node:assert/strict');
  await go('goals');assert.match(await p.locator('main').innerText(),/Тест цели/);
  for(const k of ['home','calendar','tasks','goals','finance','wishes','study','architecture','work','media','statistics','diary','assistant','settings','more']){await go(k);assert.ok(await p.locator('h1').count());assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'overflow '+k)}
  await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
- await ctx.setOffline(true);await p.reload();await p.locator('h1').waitFor();await go('goals');assert.match(await p.locator('main').innerText(),/Тест цели/);
+ await ctx.setOffline(true);await p.reload();await p.locator('#main h1').waitFor();await p.locator('[data-action=profile-skip]').click();await go('goals');assert.match(await p.locator('main').innerText(),/Тест цели/);
  assert.deepEqual(errors,[]);await ctx.setOffline(false);await ctx.close();
  const clean=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const screen=await clean.newPage();await screen.goto(url);await screen.locator('h1').waitFor();if(process.env.SCREENSHOT)await screen.screenshot({path:process.env.SCREENSHOT,fullPage:true});await browser.close();console.log('PASS: mobile CRUD, currency, goals, price history, calendar export, privacy, PIN, backup import, all screens, offline reload');
 })().catch(e=>{console.error(e);process.exit(1)});
