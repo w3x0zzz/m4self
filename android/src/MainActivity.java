@@ -107,7 +107,7 @@ public final class MainActivity extends Activity {
                 picker = callback;
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("application/json");
+                i.setType("*/*");
                 try { startActivityForResult(i,PICK); }
                 catch(Exception e) { picker.onReceiveValue(null); picker=null; }
                 return true;
@@ -134,7 +134,7 @@ public final class MainActivity extends Activity {
                 catch(Exception e) { Toast.makeText(MainActivity.this,"Не удалось открыть файлы",Toast.LENGTH_SHORT).show(); }
             });
         }
-        @JavascriptInterface public void aiAsk(String prompt) { ai.ask(prompt); }
+        @JavascriptInterface public long aiAsk(String prompt) { return ai.ask(prompt); }
         @JavascriptInterface public void aiStop() { ai.stop(); }
         @JavascriptInterface public void aiClear() { ai.clear(); }
         @JavascriptInterface public void aiRemove() { ai.remove(); }

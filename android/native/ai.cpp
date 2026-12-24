@@ -23,10 +23,14 @@ static jbyteArray result(JNIEnv *env, const std::string &text) {
 }
 extern "C" JNIEXPORT void JNICALL
 Java_app_m4self_planner_AiEngine_nativeCancel(JNIEnv*,jclass) {cancelled.store(true);}
+extern "C" JNIEXPORT void JNICALL
+Java_app_m4self_planner_AiEngine_nativeResetCancel(JNIEnv*,jclass) {cancelled.store(false);}
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_app_m4self_planner_AiEngine_nativeGenerate(JNIEnv *env,jclass,jbyteArray path,jbyteArray input) {
+Java_app_m4self_planner_AiEngine_nativeGenerate(JNIEnv *env,jclass owner,jbyteArray path,jbyteArray input) {
     try {
-        cancelled.store(false);
+        if(cancelled.load())return result(env,"Остановлено.");
+        auto progress=env->GetStaticMethodID(owner,"nativeProgress","([B)V");
+        if(env->ExceptionCheck()){env->ExceptionClear();progress=nullptr;}
         std::call_once(backend_once,[]{llama_backend_init();});
         auto modelParams=llama_model_default_params();
         modelParams.n_gpu_layers=0;modelParams.use_mmap=true;
@@ -62,6 +66,11 @@ Java_app_m4self_planner_AiEngine_nativeGenerate(JNIEnv *env,jclass,jbyteArray pa
             char piece[256];int count=llama_token_to_piece(vocab,token,piece,sizeof(piece),0,false);
             if(count>0)answer.append(piece,count);
             else if(count<0){std::vector<char> big(-count);int c=llama_token_to_piece(vocab,token,big.data(),big.size(),0,false);if(c>0)answer.append(big.data(),c);}
+            if(progress && i%10==0 && !answer.empty()){
+                auto partial=result(env,answer);
+                if(partial){env->CallStaticVoidMethod(owner,progress,partial);env->DeleteLocalRef(partial);}
+                if(env->ExceptionCheck())env->ExceptionClear();
+            }
             if(llama_decode(ctx.get(),llama_batch_get_one(&token,1))!=0)break;
         }
         if(answer.empty())answer=cancelled.load()?"Остановлено.":"Модель не сформировала ответ. Попробуй короткий вопрос.";

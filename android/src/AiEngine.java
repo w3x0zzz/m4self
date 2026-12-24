@@ -21,7 +21,10 @@ public final class AiEngine {
     static {boolean ok;try{System.loadLibrary("m4selfai");ok=true;}catch(Throwable e){ok=false;}available=ok;}
     private final Context context;
     private final File model,labelFile;
-    private volatile boolean busy=false;
+    private volatile boolean busy=false,cancelRequested=false,discard=false;
+    private volatile String operation="";
+    private volatile long requestId=0;
+    private static volatile AiEngine active;
     private volatile String message="",answer="";
     public AiEngine(Context c) {
         context=c.getApplicationContext();
@@ -30,26 +33,32 @@ public final class AiEngine {
     }
     private static native byte[] nativeGenerate(byte[] path,byte[] prompt);
     private static native void nativeCancel();
+    private static native void nativeResetCancel();
+    private static void nativeProgress(byte[] partial) {
+        AiEngine engine=active;
+        if(engine!=null&&!engine.discard){engine.answer=new String(partial,StandardCharsets.UTF_8);if(!engine.cancelRequested)engine.message="Qwen отвечает…";}
+    }
     private String label() {
         try{return new String(Files.readAllBytes(labelFile.toPath()),StandardCharsets.UTF_8);}
         catch(Exception e){return "Qwen GGUF";}
     }
     public synchronized String state() {
-        try {JSONObject j=new JSONObject();j.put("available",available);j.put("ready",model.isFile());j.put("busy",busy);j.put("label",model.isFile()?label():"");j.put("message",message);j.put("answer",answer);return j.toString();}
+        try {JSONObject j=new JSONObject();j.put("available",available);j.put("ready",model.isFile());j.put("busy",busy);j.put("operation",operation);j.put("requestId",requestId);j.put("label",model.isFile()?label():"");j.put("message",message);j.put("answer",answer);return j.toString();}
         catch(Exception e){return "{}";}
     }
-    private boolean begin(String msg) {
-        synchronized(this){if(busy||!available)return false;busy=true;message=msg;answer="";return true;}
+    private boolean begin(String msg,String op) {
+        synchronized(this){if(busy||!available)return false;busy=true;cancelRequested=false;discard=false;operation=op;message=msg;answer="";return true;}
     }
     public void importFile(Uri uri) {
-        if(!begin("Копирование и проверка модели…"))return;
+        if(!begin("Копирование и проверка модели…","import"))return;
         worker.execute(()->{
             File tmp=new File(context.getFilesDir(),"qwen-import.tmp");
             try(InputStream in=context.getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(tmp)){
                 if(in==null)throw new IOException("Файл недоступен");
                 MessageDigest digest=MessageDigest.getInstance("SHA-256");byte[] buf=new byte[1048576];long total=0;int len;
-                while((len=in.read(buf))!=-1){total+=len;if(total>MAX_MODEL)throw new IOException("Модель слишком большая");digest.update(buf,0,len);out.write(buf,0,len);message="Копирование: "+(total/1000000)+" МБ";}
+                while((len=in.read(buf))!=-1){if(cancelRequested)throw new IOException("Отменено");total+=len;if(total>MAX_MODEL)throw new IOException("Модель слишком большая");digest.update(buf,0,len);out.write(buf,0,len);message="Копирование: "+(total/1000000)+" МБ";}
                 out.flush();
+                if(cancelRequested)throw new IOException("Отменено");
                 StringBuilder hex=new StringBuilder();for(byte b:digest.digest())hex.append(String.format(java.util.Locale.US,"%02x",b&0xff));
                 String hash=hex.toString();
                 String name=hash.equals(HASH_SMALL)?"Qwen3 0.6B · Q4":hash.equals(HASH_LARGE)?"Qwen3 1.7B · Q4":null;
@@ -58,19 +67,24 @@ public final class AiEngine {
                 Files.write(labelFile.toPath(),name.getBytes(StandardCharsets.UTF_8));
                 message="Модель готова.";
             }catch(Exception e){message="Не удалось импортировать: "+e.getMessage();}
-            finally{tmp.delete();busy=false;}
+            finally{tmp.delete();operation="";busy=false;}
         });
     }
-    public void ask(String prompt) {
-        if(prompt==null||prompt.length()>8000||!model.isFile()||!begin("Qwen загружается и формирует ответ…"))return;
+    public synchronized long ask(String prompt) {
+        if(prompt==null||prompt.length()>8000||!model.isFile()||!begin("Qwen загружается…","generate"))return -1;
+        long id=++requestId;
+        nativeResetCancel();
         worker.execute(()->{
-            try{byte[] bytes=nativeGenerate(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),prompt.getBytes(StandardCharsets.UTF_8));
-                answer=new String(bytes,StandardCharsets.UTF_8);message="";}
-            catch(Throwable e){message="Не удалось запустить Qwen. Возможно, не хватает памяти: "+e.getClass().getSimpleName();}
-            finally{busy=false;}
+            try{
+                active=this;
+                byte[] bytes=nativeGenerate(model.getAbsolutePath().getBytes(StandardCharsets.UTF_8),prompt.getBytes(StandardCharsets.UTF_8));
+                if(!discard){answer=new String(bytes,StandardCharsets.UTF_8);message=cancelRequested?"Остановлено.":"";}
+            }catch(Throwable e){if(!discard)message="Не удалось запустить Qwen. Возможно, не хватает памяти: "+e.getClass().getSimpleName();}
+            finally{active=null;operation="";busy=false;if(discard){answer="";message="";}}
         });
+        return id;
     }
-    public void stop(){if(available&&busy){nativeCancel();message="Остановка…";}}
-    public synchronized void clear(){if(!busy){answer="";message="";}}
+    public void stop(){if(available&&busy){cancelRequested=true;nativeCancel();message="Остановка…";}}
+    public synchronized void clear(){discard=true;answer="";message="";if(busy)stop();}
     public synchronized void remove(){if(!busy){model.delete();labelFile.delete();answer="";message="Модель удалена.";}}
 }

@@ -15,3 +15,6 @@ cmake -S android/native -B "$BASE/build" -G Ninja \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static
 cmake --build "$BASE/build" --target m4selfai --parallel 4
 test -f "$BASE/build/libm4selfai.so"
+
+STRIP="$(find "$NDK/toolchains/llvm/prebuilt" -path '*/bin/llvm-strip' -type f | head -1)"
+if [[ -x "$STRIP" ]]; then "$STRIP" --strip-unneeded "$BASE/build/libm4selfai.so"; fi

@@ -1,4 +1,4 @@
-import {AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,hashPin,widgetSnapshot,buildAiPrompt} from './core.js';
+import {AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,hashPin,widgetSnapshot,buildAiPrompt,parseAiProposal,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#modal');
 let state, readError='', editable=true;
 try{state=load(localStorage)}catch(e){state=initial();readError='Не удалось прочитать сохранение. Импортируйте резервную копию. Старые данные не перезаписываются.';editable=false}
@@ -123,27 +123,51 @@ function overview(){
  if(!state.transactions.length&&!state.goals.length&&!state.tasks.length)return ['Пока нет данных для обзора','Добавьте первую задачу, цель или финансовую операцию.'];
  return ['Ваш текущий баланс: '+money(t.balance),(t.missing.length?'Часть валют не учтена. ':'')+(due?'Есть '+due+' открытых задач со сроком сегодня или раньше.':'Нет открытых задач с истёкшим или сегодняшним сроком.')+' Целей: '+state.goals.length+'.'];
 }
+let aiChat=[],aiPending=null,aiContext=true,aiMode='chat',aiLastMarkup='';
 function aiNative(){return typeof window.M4selfAndroid?.aiStatus==='function'}
 function readAi(){try{return JSON.parse(window.M4selfAndroid.aiStatus())}catch{return {available:false}}}
+function collectAi(s){
+ if(!aiPending||Number(s.requestId)!==aiPending.id||s.busy)return;
+ const raw=s.answer||'',proposal=parseAiProposal(raw,aiPending.mode);
+ const answer=displayAiAnswer(raw)||s.message||(proposal?'Подготовил черновик.':'Не удалось сформировать ответ. Попробуй переформулировать вопрос.');
+ const fallback=!proposal&&['task','goal'].includes(aiPending.mode)&&raw&&!raw.startsWith('Ошибка')&&!raw.startsWith('Не удалось')&&!raw.startsWith('Остановлено')?{kind:aiPending.mode==='task'?'tasks':'goals',draft:{title:'',due:'',note:answer.slice(0,1000),...(aiPending.mode==='task'?{area:'personal',priority:'normal'}:{steps:[]})},manual:true}:null;
+ aiChat.push({role:'assistant',text:answer,proposal:proposal||fallback});aiChat=aiChat.slice(-16);aiPending=null;
+}
+function chatMarkup(s){
+ const bubbles=aiChat.map((m,i)=>'<div class="ai-bubble '+(m.role==='user'?'ai-user':'ai-bot')+'"><small>'+('user'===m.role?'Ты':'Qwen')+'</small><div class="ai-text">'+esc(m.text)+'</div>'+
+ (m.proposal?'<div class="ai-draft"><strong>'+esc(m.proposal.draft.title||'Создать черновик из ответа')+'</strong><p class="note">'+(m.proposal.kind==='tasks'?'Черновик задачи':'Черновик цели · '+m.proposal.draft.steps.length+' этапов')+'</p><button class="secondary wide" data-action="ai-apply" data-id="'+i+'">Проверить и добавить</button></div>':'')+'</div>').join('');
+ const pending=aiPending?'<div class="ai-bubble ai-bot"><small>Qwen · '+(s.answer?'отвечает':'думает')+'</small><div class="ai-text">'+esc(displayAiAnswer(s.answer)||s.message||'Загружаю модель…')+'</div></div>':'';
+ return bubbles+pending||'<p class="note">Задай вопрос или попроси предложить задачу или цель. История остаётся в этом сеансе.</p>';
+}
 function aiPanel(){
  if(!aiNative())return panel('<h3>Qwen · Android</h3><p class="note">Локальная языковая модель доступна в Android APK. Здесь работает персональная сводка и экспорт для ChatGPT.</p>');
- const s=readAi();
- return panel('<div class="row between"><div><h3>Qwen</h3><p class="note">Локальный ИИ · без отправки данных</p></div>'+labelChip('alpha')+'</div>'+
+ const s=readAi();collectAi(s);aiLastMarkup=chatMarkup(s);
+ return panel('<div class="row between"><div><h3>Qwen</h3><p class="note">Локально · без отправки данных</p></div><button class="secondary small-btn" data-action="ai-new">Новый чат</button></div>'+
  '<div id="ai-status" class="note section-margin" role="status">'+esc(s.label||'Модель не подключена')+'</div>'+
- '<details class="section-margin" '+(!s.ready?'open':'')+'><summary>Настройка модели</summary><p class="note">Скачай одну модель, потом выбери скачанный GGUF. 0.6B — быстрее, 1.7B — умнее, но тяжелее. Модель копируется в память приложения; исходный файл потом можно удалить.</p>'+
+ '<details class="section-margin" '+(!s.ready?'open':'')+'><summary>Настройка модели</summary><p class="note">Скачай одну модель, потом выбери скачанный GGUF. 0.6B — быстрее, 1.7B — потенциально качественнее, но тяжелее. После импорта исходный файл можно удалить.</p>'+
  '<div class="stack section-margin"><button class="secondary wide" data-action="ai-download" data-value="small">Qwen3 0.6B · 397 МБ</button><button class="secondary wide" data-action="ai-download" data-value="large">Qwen3 1.7B · 1,28 ГБ</button><button class="primary wide" data-action="ai-import">Выбрать GGUF</button><button class="secondary wide" data-action="ai-remove">Удалить модель</button></div></details>'+
- '<form id="ai-form" class="form-grid section-margin"><label>Вопрос<textarea name="question" maxlength="600" rows="3" placeholder="Например, на что лучше накопить в первую очередь?" required></textarea></label><div class="switch-row"><div><b>Использовать данные m4self</b><p class="note">Финансы, задачи, цели и покупки. Без дневника.</p></div><input name="useContext" type="checkbox" checked></div><button id="ai-send" class="primary wide" '+(!s.ready||s.busy||!s.available?'disabled':'')+'>Спросить Qwen</button><button id="ai-stop" type="button" class="secondary wide" data-action="ai-stop" '+(!s.busy?'hidden':'')+'>Остановить</button></form>'+
- '<div id="ai-answer" class="pre section-margin" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(s.answer||'')+'</div><p class="note">Ответы могут ошибаться. ИИ только предлагает, но не меняет записи.</p>');
+ '<div id="ai-chat" class="ai-chat section-margin" role="log">'+aiLastMarkup+'</div>'+
+ '<form id="ai-form" class="form-grid section-margin"><label>Режим<select name="mode" id="ai-mode">'+opt([['chat','Диалог'],['task','Предложить задачу'],['goal','Предложить цель']],aiMode)+'</select></label><label>Сообщение<textarea name="question" maxlength="600" rows="3" placeholder="Например, помоги составить план на неделю" required></textarea></label><label class="switch-row"><div><b>Использовать данные m4self</b><p class="note">Финансы, задачи, цели и покупки. Без дневника.</p></div><input name="useContext" id="ai-context" type="checkbox" '+(aiContext?'checked':'')+'></label><button id="ai-send" class="primary wide" '+(!s.ready||s.busy||!s.available?'disabled':'')+'>Отправить</button><button id="ai-stop" type="button" class="secondary wide" data-action="ai-stop" '+(!s.busy?'hidden':'')+'>Остановить</button></form>'+
+ '<p class="note section-margin">Qwen может ошибаться. Черновики сохраняются только после твоей проверки.</p>');
 }
-function refreshAi(){if(locked||page!=='assistant'||!aiNative())return;const el=$('#ai-status');if(!el)return;const s=readAi();el.textContent=(!s.available?'Движок недоступен на этом устройстве. ':s.ready?s.label+' · готова':'Модель не подключена')+(s.message?' · '+s.message:'');const ans=$('#ai-answer');if(ans)ans.textContent=s.answer||'';const send=$('#ai-send');if(send)send.disabled=!s.ready||s.busy||!s.available;const stop=$('#ai-stop');if(stop)stop.hidden=!s.busy}
+function refreshAi(){
+ if(locked||page!=='assistant'||!aiNative())return;const el=$('#ai-status');if(!el)return;
+ const s=readAi();collectAi(s);
+ el.textContent=(!s.available?'Движок недоступен на этом устройстве. ':s.ready?s.label+' · готова':'Модель не подключена')+(s.message?' · '+s.message:'');
+ const chat=$('#ai-chat'),markup=chatMarkup(s);
+ if(chat&&markup!==aiLastMarkup){const follow=chat.scrollHeight-chat.scrollTop-chat.clientHeight<60;chat.innerHTML=markup;aiLastMarkup=markup;if(follow)chat.scrollTop=chat.scrollHeight;}
+ const send=$('#ai-send');if(send)send.disabled=!s.ready||s.busy||!s.available;
+ const stop=$('#ai-stop');if(stop)stop.hidden=!s.busy;
+}
+function newAiChat(){aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative())window.M4selfAndroid.aiClear();refreshAi()}
 function renderAssistant(){const o=overview();return heading('ИИ и обзор','Qwen и сводка твоих данных.')+aiPanel()+section('Персональный обзор')+panel('<div class="row start"><div class="stat-icon">'+ico('sparkles')+'</div><div class="grow"><h2>'+esc(o[0])+'</h2><p class="note-value">'+esc(o[1])+'</p></div></div>','hero')+section('Отчёт')+panel('<pre class="pre">'+esc(report(state,false))+'</pre><div class="section-margin">'+btn(ico('download')+' Экспорт для ChatGPT','report-export','','primary wide')+'</div><button class="secondary wide section-margin" data-action="report-copy">Копировать отчёт</button>')}
 if(aiNative())setInterval(refreshAi,800);
 function renderMore(){return heading('Разделы','Все инструменты m4self.')+'<div class="menu-grid">'+VIEWS.filter(x=>!['home','calendar','tasks','finance'].includes(x[0])).map(([k,t,i])=>'<button class="menu-item" data-action="nav" data-page="'+k+'">'+ico(i)+'<span>'+esc(t)+'</span></button>').join('')+'</div>'}
 function renderSettings(){
- const s=state.settings;
+ const s=state.settings;let prior=null;try{prior=recoveryState(localStorage)}catch{}
  return heading('Настройки','Приложение и ваши данные.')+section('Валюты')+panel('<label>Основная валюта<select id="currency-switch">'+curOpts(s.currency)+'</select></label><p class="note section-margin">Курсы для сводных сумм — гривен за 1 единицу валюты. Сохраняются вручную. Исходные операции остаются в собственной валюте.</p><form id="rates-form" class="form-grid section-margin">'+field('1 USD в UAH','USD',s.rates.USD??'','number','min="0.000001" step="any"')+field('1 EUR в UAH','EUR',s.rates.EUR??'','number','min="0.000001" step="any"')+'<small>Обновлено: '+esc(s.rateDate||'Не указано')+'</small><button class="primary">Сохранить курсы</button></form>')+
  section('Конфиденциальность')+panel('<div class="switch-row"><div><h3>PIN-код</h3><p class="note">Блокирует интерфейс при открытии. Не шифрует данные на устройстве.</p></div>'+btn(s.pin?'Изменить':'Включить','pin','','secondary small-btn')+'</div>'+ (s.pin?'<div class="row wrap section-margin">'+btn('Заблокировать','lock','','secondary small-btn')+btn('Убрать PIN','pin-remove','','secondary small-btn')+'</div>':'')+'<div class="line"></div><label class="switch-row"><div><h3>Напоминания в приложении</h3><p class="note">Показывать уведомление об открытых задачах на сегодня, когда приложение открыто. Фоновая доставка не подключена.</p></div><input type="checkbox" id="notify-switch" '+(s.notify?'checked':'')+'></label>')+
- section('Резервная копия')+panel('<p class="note">Данные хранятся в этом браузере. Сделайте резервную копию перед очисткой браузера или сменой устройства. Копия содержит личные записи, поэтому храните её приватно.</p><div class="stack section-margin">'+btn(ico('download')+' Скачать JSON','backup-export','','primary wide')+btn('Восстановить из JSON','backup-import','','secondary wide')+'<input id="import-file" type="file" accept=".json,application/json" hidden></div>')+
+ section('Резервная копия')+panel('<p class="note">Данные хранятся в этом браузере. Сделайте резервную копию перед очисткой браузера или сменой устройства. Копия содержит личные записи, поэтому храните её приватно.</p><div class="stack section-margin">'+btn(ico('download')+' Скачать JSON','backup-export','','primary wide')+btn('Восстановить из JSON','backup-import','','secondary wide')+(prior?'<p class="note">Есть локальная копия до последнего импорта.</p>'+btn('Откатить последний импорт','backup-restore-previous','','secondary wide')+btn('Удалить копию до импорта','backup-discard-previous','','secondary wide'):'')+'<input id="import-file" type="file" accept=".json,application/json" hidden></div>')+
  section('Приложение')+panel('<div class="row between"><div><h3>m4self</h3><small>Версия 0.1.0</small></div>'+labelChip('PWA')+'</div><div class="line"></div><p class="note">В Chrome откройте меню ⋮ → «Установить приложение» или «Добавить на главный экран». После первой загрузки основные функции доступны без сети.</p><div class="section-margin">'+btn('Установить приложение','install','','secondary wide')+'</div>');
 }
 const labels={tasks:'Задача',goals:'Цель',events:'Событие',transactions:'Операция',budgets:'Лимит',wishes:'Покупка',diary:'Запись'};
@@ -155,7 +179,7 @@ function showModal(title,body){if(locked)return;$('#modal-title').textContent=ti
 function formModal(title,fields,kind,id='',extra=''){showModal(title,'<form id="edit-form" data-kind="'+kind+'" data-id="'+esc(id)+'" class="form-grid">'+fields+extra+'<button class="primary wide" type="submit">Сохранить</button>'+(id&&labels[kind]?'<button type="button" class="danger wide" data-action="delete" data-kind="'+kind+'" data-id="'+esc(id)+'">Удалить</button>':'')+'</form>')}
 function openForm(kind,id='',d={}){
  if(!labels[kind])return;
- const x=id?byId(kind,id):{};if(!x)return;
+ const x=id?byId(kind,id):(d.draft||{});if(!x)return;
  const title=field('Название','title',x.title,'text',required),date=field('Дата','date',x.date||d.date||today(),'date','required'),due=field('Срок (необязательно)','due',x.due||'','date');
  let f='';
  switch(kind){
@@ -170,7 +194,7 @@ function openForm(kind,id='',d={}){
  formModal((id?'Изменить: ':'Добавить: ')+labels[kind],f,kind,id);
 }
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
-function lock(){locked=true;if(aiNative()){window.M4selfAndroid.aiStop();window.M4selfAndroid.aiClear()}syncWidget();dlg.close();main.innerHTML='';$('.layout').hidden=true;$('#mobile-nav').hidden=true;$('#lock-screen').hidden=false;$('#unlock-form').reset();$('#unlock-error').textContent='';$('#unlock-form input').focus()}
+function lock(){locked=true;aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative())window.M4selfAndroid.aiClear();syncWidget();dlg.close();main.innerHTML='';$('.layout').hidden=true;$('#mobile-nav').hidden=true;$('#lock-screen').hidden=false;$('#unlock-form').reset();$('#unlock-error').textContent='';$('#unlock-form input').focus()}
 function unlock(){locked=false;$('.layout').hidden=false;$('#mobile-nav').hidden=false;$('#lock-screen').hidden=true;render()}
 function pinDialog(remove=false){formModal(remove?'Отключить PIN':'Настроить PIN',(state.settings.pin?field('Текущий PIN','old','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+(!remove?field('Новый PIN (4–8 цифр)','pin','','password','required inputmode="numeric" pattern="[0-9]{4,8}"')+field('Повторите PIN','repeat','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+'<p class="note">PIN ограничивает открытие интерфейса, но не шифрует сохранённые данные.</p>',remove?'pin-remove':'pin')}
 async function editSubmit(form){
@@ -203,10 +227,12 @@ document.addEventListener('click',async e=>{
  e.preventDefault();const {action,kind,id,value,date,dir}=b.dataset;
  try{
  switch(action){
+ case 'ai-new':newAiChat();break;
+ case 'ai-apply':{const proposal=aiChat[Number(id)]?.proposal;if(proposal){openForm(proposal.kind,'',{draft:proposal.draft})}break}
  case 'ai-download':if(aiNative())window.M4selfAndroid.aiDownload(value);break;
  case 'ai-import':if(aiNative()&&!readAi().busy)window.M4selfAndroid.aiImport();break;
  case 'ai-stop':if(aiNative())window.M4selfAndroid.aiStop();break;
- case 'ai-remove':if(aiNative()&&!readAi().busy&&confirm('Удалить локальную модель Qwen? Данные планировщика сохранятся.')){window.M4selfAndroid.aiRemove();refreshAi()}break;
+ case 'ai-remove':if(aiNative()&&!readAi().busy&&confirm('Удалить локальную модель Qwen? Данные планировщика сохранятся.')){window.M4selfAndroid.aiRemove();newAiChat()}break;
  case 'nav':nav(b.dataset.page);break;
  case 'add':openForm(kind,'',b.dataset);break;
  case 'edit':openForm(kind,id);break;
@@ -219,6 +245,8 @@ document.addEventListener('click',async e=>{
  case 'calendar-export':download('m4self-calendar.ics',calendarICS(state.events),'text/calendar;charset=utf-8');break;
  case 'backup-export':download('m4self-backup-'+today()+'.json',JSON.stringify(state,null,2),'application/json');break;
  case 'backup-import':$('#import-file').click();break;
+ case 'backup-restore-previous':{const prior=recoveryState(localStorage);if(prior&&confirm('Вернуть данные до последнего импорта? Текущие записи будут заменены. '+backupSummary(prior))){state=restorePrevious(localStorage);editable=true;readError='';newAiChat();if(state.settings.pin)lock();else render();toast('Предыдущие данные восстановлены')}break}
+ case 'backup-discard-previous':if(confirm('Удалить локальную копию до импорта? Текущие записи сохранятся.')){localStorage.removeItem('m4self-before-import-v1');render();toast('Копия удалена')}break;
  case 'report-export':showModal('Экспорт отчёта','<p class="note">Отчёт может содержать личные финансовые данные и названия задач. Отправляйте его только по своему желанию.</p><form id="report-form" class="form-grid section-margin"><label class="row"><input type="checkbox" name="withDiary"> Включить дневник</label><button class="primary">Скачать TXT</button></form>');break;
  case 'report-copy':try{await navigator.clipboard.writeText(report(state,false));toast('Отчёт скопирован без дневника')}catch{download('m4self-report.txt',report(state,false),'text/plain;charset=utf-8')}break;
  case 'pin':pinDialog();break;
@@ -237,15 +265,17 @@ document.addEventListener('change',async e=>{
  if(el.id==='area-filter'){areaFilter=el.value;render()}
  if(el.id==='finance-month'&&el.value){financeMonth=el.value;render()}
  if(el.id==='currency-switch'&&CURRENCY.includes(el.value)){state.settings.currency=el.value;commit()}
+ if(el.id==='ai-context')aiContext=el.checked;
+ if(el.id==='ai-mode')aiMode=el.value;
  if(el.id==='notify-switch'){state.settings.notify=el.checked;commit();if(el.checked)remind()}
  if(el.id==='import-file'&&el.files[0]){
-  try{const file=el.files[0];if(file.size>10000000)throw Error('Файл слишком большой');const next=validate(JSON.parse(await file.text()));if(confirm('Заменить все текущие записи данными из этой копии?')){state=next;editable=true;readError='';persist();if(state.settings.pin)lock();else{render();toast('Копия восстановлена')}}}catch(err){toast(err.message||'Не удалось импортировать файл')}finally{el.value=''}
+  try{const file=el.files[0];if(file.size>10000000)throw Error('Файл слишком большой');const next=validate(JSON.parse(await file.text()));if(confirm('Импортировать эту копию? '+backupSummary(next)+'. Текущие данные будут заменены; если они читаются, сохранится локальная копия для отката.')){state=importState(localStorage,next,editable?state:null);editable=true;readError='';newAiChat();if(state.settings.pin)lock();else{render();toast('Копия восстановлена')}}}catch(err){toast(err.message||'Не удалось импортировать файл')}finally{el.value=''}
  }
 });
 document.addEventListener('submit',async e=>{
  const f=e.target;e.preventDefault();
  try{
- if(f.id==='ai-form'){if(!locked&&aiNative()&&readAi().ready&&!readAi().busy){const d=new FormData(f);window.M4selfAndroid.aiAsk(buildAiPrompt(state,d.get('question'),d.has('useContext')));refreshAi()}return;}
+ if(f.id==='ai-form'){if(!locked&&aiNative()&&readAi().ready&&!readAi().busy){const d=new FormData(f),question=String(d.get('question')||'').trim();aiContext=d.has('useContext');aiMode=String(d.get('mode')||'chat');const prompt=buildAiPrompt(state,question,aiContext,aiChat,aiMode);const request=Number(window.M4selfAndroid.aiAsk(prompt));if(request>0){aiChat.push({role:'user',text:question});aiChat=aiChat.slice(-15);aiPending={id:request,mode:aiMode};f.querySelector('[name=question]').value='';refreshAi()}else toast('Qwen занят. Попробуй немного позже.')}return;}
  if(f.id==='edit-form')await editSubmit(f);
  if(f.id==='rates-form'){const d=new FormData(f);state.settings.rates={UAH:1,USD:d.get('USD')?Number(d.get('USD')):null,EUR:d.get('EUR')?Number(d.get('EUR')):null};state.settings.rateDate=today();commit()}
  if(f.id==='report-form'){download('m4self-report-'+today()+'.txt',report(state,new FormData(f).has('withDiary')),'text/plain;charset=utf-8');dlg.close()}

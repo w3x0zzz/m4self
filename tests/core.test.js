@@ -27,3 +27,33 @@ test('Qwen prompt has actual balances but never diary or PIN',async()=>{
  assert.equal((prompt.match(/<\|im_start\|>/g)||[]).length,3);
  assert.ok(!buildAiPrompt(s,'Вопрос',false).includes('123'));
 });
+
+test('AI drafts are allowlisted, date-checked, and non-executing',async()=>{
+ const {parseAiProposal,displayAiAnswer}=await import('../core.js');
+ const t='Совет.\nACTION_JSON:'+JSON.stringify({type:'task',title:'Рисовать перспективу',area:'architecture',due:'2026-12-29',priority:'high',note:''});
+ assert.equal(parseAiProposal(t,'task').draft.area,'architecture');
+ assert.equal(displayAiAnswer(t),'Совет.');
+ assert.equal(parseAiProposal(t,'chat'),null);
+ assert.equal(parseAiProposal(t.replace('2026-12-29','2026-02-31'),'task'),null);
+ assert.equal(parseAiProposal(t.replace('"note":""','"note":"","delete":true'),'task'),null);
+ assert.equal(parseAiProposal(t.replace('"type":"task"','"type":"transaction"'),'task'),null);
+ assert.equal(parseAiProposal(t+'\n'+t,'task'),null);
+ const goal='ACTION_JSON:'+JSON.stringify({type:'goal',title:'Подготовка',due:'',steps:['Пробный тест','Разбор ошибок']});
+ assert.deepEqual(parseAiProposal(goal,'goal').draft.steps,[{title:'Пробный тест'},{title:'Разбор ошибок'}]);
+});
+test('AI session history is bounded and not sent if planner context disabled',async()=>{
+ const {buildAiPrompt,initial}=await import('../core.js');
+ const hist=[{role:'assistant',text:'PRIVATE_PRIOR_CONTEXT'},{role:'user',text:'Last question'}];
+ assert.match(buildAiPrompt(initial(),'Продолжи',true,hist),/PRIVATE_PRIOR_CONTEXT/);
+ assert.doesNotMatch(buildAiPrompt(initial(),'Продолжи',false,hist),/PRIVATE_PRIOR_CONTEXT/);
+ assert.match(buildAiPrompt(initial(),'Предложи',true,[],'task'),/ACTION_JSON/);
+});
+test('backup import validates before write and permits undo',async()=>{
+ const {initial,importState,recoveryState,restorePrevious,load,save,backupSummary}=await import('../core.js');
+ const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ const old=initial(),next=initial();old.tasks=[{id:'one',title:'old',note:'',area:'personal',due:'',priority:'normal',done:false}];save(storage,old);
+ assert.throws(()=>importState(storage,{version:99},old));assert.deepEqual(load(storage),old);
+ importState(storage,next,old);assert.equal(load(storage).tasks.length,0);assert.equal(recoveryState(storage).tasks[0].title,'old');
+ assert.match(backupSummary(old),/Задачи: 1/);
+ assert.deepEqual(restorePrevious(storage),old);assert.equal(recoveryState(storage),null);
+});

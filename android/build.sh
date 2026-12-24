@@ -23,7 +23,7 @@ s=s.replace("function download(name,data,type){", "function download(name,data,t
 s=s.replace("case 'report-copy':try{", "case 'report-copy':if(window.M4selfAndroid){window.M4selfAndroid.copyText(report(state,false));break;}try{")
 s=s.replace("if('serviceWorker' in navigator)", "if(!window.M4selfAndroid && 'serviceWorker' in navigator)")
 s=s.replace("labelChip('PWA')", "labelChip('Android APK')")
-s=s.replace('Версия 0.1.0','Версия alpha 0.01')
+s=s.replace('Версия 0.1.0','Версия alpha 0.02')
 s=s.replace("Данные хранятся в этом браузере.", "Данные хранятся в этом приложении.")
 s=s.replace("В Chrome откройте меню ⋮ → «Установить приложение» или «Добавить на главный экран».", "Приложение установлено на Android.")
 # Remove standalone browser installation CTA from Android.

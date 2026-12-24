@@ -4,3 +4,13 @@
 @media(max-width:360px){.main{padding-left:12px;padding-right:12px}.panel{padding:14px}.heading{gap:6px}.primary{padding:9px 10px}.nav-btn{font-size:9px}.cal-day{min-height:37px}.menu-item{padding:10px;font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 .layout[hidden],.mobile-nav[hidden],[hidden]{display:none!important}
+
+/* Private session chat */
+.ai-chat{max-height:min(480px,52vh);overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:3px 1px;overscroll-behavior:contain}
+.ai-bubble{border:1px solid var(--line);border-radius:16px;padding:11px 13px;background:#1a1424;max-width:94%;min-width:0}
+.ai-user{align-self:flex-end;background:#33224c;border-color:#a780ed35}
+.ai-bot{align-self:flex-start;background:#17141e}
+.ai-bubble small{display:block;color:var(--accent);font-size:11px;font-weight:650;margin-bottom:4px}
+.ai-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.55}
+.ai-draft{margin-top:10px;padding:10px;border:1px solid #aa83ee45;border-radius:12px;background:#262035}
+.ai-draft .note{margin:3px 0 8px}

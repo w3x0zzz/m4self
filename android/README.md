@@ -7,3 +7,7 @@ Build with Android SDK (platform 35 recommended), JDK, Node.js, Python 3 and ins
 ## Alpha 0.01 · local Qwen
 
 The ARM64 APK builds llama.cpp at tag b6000 (MIT); weights are not embedded. Use the Qwen panel to download Qwen3 0.6B Q4 (397 MB) or 1.7B Q4 (1.28 GB), then import the downloaded GGUF through the Android picker. SHA-256 validates both exact public model files before import. Import needs free space for the private copy; the original can be removed after a successful import. No Internet permission, no cloud services, no accounts. The model runs CPU-only with a bounded context; performance depends on phone and free memory. The context switch controls whether the current read-only planner report is passed. The diary and PIN hash are excluded. Model responses may be incorrect and never execute changes. Model inference on Samsung A55 still requires device testing.
+
+## Alpha 0.02
+
+Streamed answers and a short local, non-persisted session history; switching planner context off also omits history from the model prompt. Task and goal proposal mode accepts only validated allowlisted drafts. Nothing is written until the normal edit form is saved by the user. If a small model cannot format a valid draft, its answer can be transferred into a manual draft with an empty title. Model imports and generation support cancellation. JSON import validates and previews counts, stores one local pre-import recovery copy, and supports undo or deleting that recovery copy. Releases must use the same private signing certificate as v0.1.3 and alpha 0.01.
