@@ -2,7 +2,7 @@ name: Publish signed Android APK
 on:
   push:
     paths:
-      - 'downloads/m4self-alpha-0.05.apk'
+      - 'downloads/m4self-alpha-0.06.apk'
       - '.github/workflows/publish-apk.yml'
   workflow_dispatch:
 permissions:
@@ -10,18 +10,37 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - name: Verify the already signed APK
         run: |
-          echo 'f885f4a22b7e76e7780fa5e4eed704af2a1594fd32ef72b26092534f2e623524  downloads/m4self-alpha-0.05.apk' | sha256sum -c
+          echo '341c7c62528f4c664667fba0d5d49cfc97a10de6fddb361d5dbea3bb4bbe3126  downloads/m4self-alpha-0.06.apk' | sha256sum -c
           TOOL="$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -1)"
-          "$TOOL" verify --verbose --print-certs downloads/m4self-alpha-0.05.apk
-      - name: Publish alpha 0.05
+          "$TOOL" verify --verbose --print-certs downloads/m4self-alpha-0.06.apk
+      - name: Publish alpha 0.06
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh release view alpha-0.05 >/dev/null 2>&1; then
-            gh release create alpha-0.05 downloads/m4self-alpha-0.05.apk --target "$GITHUB_SHA" --title "m4self alpha 0.05" --notes "Android encrypted local vault (AES-256-GCM, Android Keystore), legacy data migration, salted PIN, screen privacy, shorter scale/fade transitions, English README. Back up your data before updating. Same signing certificate as previous releases." --prerelease
+          if ! gh release view alpha-0.06 >/dev/null 2>&1; then
+            gh release create alpha-0.06 downloads/m4self-alpha-0.06.apk --target "$GITHUB_SHA" --title "m4self alpha 0.06" --notes "Local profile setup, editable assistant drafts, on-device speech recognition, encrypted schedule widget, and offline AI kit. The standalone APK preserves previously imported models. No internet permission. Back up your data before updating. Same signing certificate as alpha 0.05." --prerelease
           fi
+      - name: Assemble verified offline AI kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/m4self-kit
+          cd /tmp/m4self-kit
+          cp "$GITHUB_WORKSPACE/downloads/m4self-alpha-0.06.apk" .
+          BASE='https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc'
+          curl -fL --retry 2 --max-time 300 "$BASE/Qwen3-0.6B-Q4_K_M.gguf" -o Qwen3-0.6B-Q4_K_M.gguf
+          echo 'b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e  Qwen3-0.6B-Q4_K_M.gguf' | sha256sum -c
+          curl -fL --retry 2 --max-time 60 "$BASE/LICENSE" -o Qwen-LICENSE.txt || curl -fL --retry 2 --max-time 60 https://www.apache.org/licenses/LICENSE-2.0.txt -o Qwen-LICENSE.txt
+          grep -q 'Apache License' Qwen-LICENSE.txt
+          printf '%s\n' 'm4self alpha 0.06 — offline AI kit' '1. Extract the archive and install the APK without uninstalling m4self.' '2. Open the assistant, select the model from files, and choose the GGUF.' '3. After successful import you may delete the extracted GGUF.' 'Model: Qwen3-0.6B-Q4_K_M, Qwen Team, Apache License 2.0.' "$BASE" 'Распакуй архив, установи APK поверх старой версии, открой ИИ и выбери GGUF из файлов. После импорта исходный GGUF можно удалить.' > README.txt
+          sha256sum m4self-alpha-0.06.apk Qwen3-0.6B-Q4_K_M.gguf > SHA256SUMS.txt
+          zip -1 -q /tmp/m4self-alpha-0.06-ai-kit.zip ./*
+          unzip -tq /tmp/m4self-alpha-0.06-ai-kit.zip
+          cd "$GITHUB_WORKSPACE"
+          gh release upload alpha-0.06 /tmp/m4self-alpha-0.06-ai-kit.zip --clobber
