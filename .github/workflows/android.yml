@@ -19,10 +19,10 @@ jobs:
         with:
           name: m4self-android
           path: android/out/m4self.apk
-      - name: Publish first test APK
+      - name: Publish Android icon update
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh release view android-v0.1.0 >/dev/null 2>&1; then
-            gh release create android-v0.1.0 android/out/m4self.apk --target "$GITHUB_SHA" --title "m4self Android 0.1.0" --notes "Test APK; local data only. This build has a temporary signing key. Export a backup before replacing with a future build." --prerelease
+          if ! gh release view android-v0.1.1 >/dev/null 2>&1; then
+            gh release create android-v0.1.1 android/out/m4self.apk --target "$GITHUB_SHA" --title "m4self Android 0.1.1" --notes "Adaptive launcher icon update for Android; local data only. This build has a temporary signing key. Export a backup before replacing with a future build." --prerelease
           fi
