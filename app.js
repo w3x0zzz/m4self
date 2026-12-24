@@ -1,4 +1,4 @@
-import {DEFAULT_ACCENT,validAccent,accentPalette,AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,makePin,verifyPin,createStorage,widgetSnapshot,buildAiPrompt,parseAiProposal,quickDraft,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
+import {DEFAULT_ACCENT,validAccent,accentPalette,AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,makePin,verifyPin,createStorage,widgetSnapshot,buildAiPrompt,parseAiProposal,quickDraft,resolveAiMode,localAppGuide,weakAiReply,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#modal');
 const storage=createStorage(localStorage,window.M4selfAndroid);
 const nativeVault=typeof window.M4selfAndroid?.vaultRead==='function';
@@ -142,12 +142,13 @@ function readAi(){try{return JSON.parse(window.M4selfAndroid.aiStatus())}catch{r
 function collectAi(s){
  if(!aiPending||Number(s.requestId)!==aiPending.id||s.busy)return;
  const raw=s.answer||'',proposal=parseAiProposal(raw,aiPending.mode);
- const answer=displayAiAnswer(raw)||s.message||(proposal?'Подготовил черновик.':'Не удалось сформировать ответ. Попробуй переформулировать вопрос.');
- const fallback=!proposal&&['task','goal'].includes(aiPending.mode)&&raw&&!raw.startsWith('Ошибка')&&!raw.startsWith('Не удалось')&&!raw.startsWith('Остановлено')?{kind:aiPending.mode==='task'?'tasks':'goals',draft:{title:'',due:'',note:answer.slice(0,1000),...(aiPending.mode==='task'?{area:'personal',priority:'normal'}:{steps:[]})},manual:true}:null;
- aiChat.push({role:'assistant',text:answer,proposal:proposal||fallback});aiChat=aiChat.slice(-16);aiPending=null;
+ const weak=!proposal&&!!raw&&!/^(Ошибка|Не удалось|Остановлено)/.test(raw)&&weakAiReply(raw,aiPending.question);
+ const answer=weak?'Модель не смогла ответить по существу. Попробуй уточнить запрос или подключить более мощную Qwen 1.7B.':displayAiAnswer(raw)||s.message||(proposal?'Подготовил черновик.':'Не удалось сформировать ответ. Попробуй переформулировать вопрос.');
+ const fallback=!weak&&!proposal&&['task','goal'].includes(aiPending.mode)&&raw&&!raw.startsWith('Ошибка')&&!raw.startsWith('Не удалось')&&!raw.startsWith('Остановлено')?{kind:aiPending.mode==='task'?'tasks':'goals',draft:{title:'',due:'',note:answer.slice(0,1000),...(aiPending.mode==='task'?{area:'personal',priority:'normal'}:{steps:[]})},manual:true}:null;
+ aiChat.push({role:'assistant',text:answer,proposal:proposal||fallback,guide:weak});aiChat=aiChat.slice(-16);aiPending=null;
 }
 function chatMarkup(s){
- const bubbles=aiChat.map((m,i)=>'<div class="ai-bubble '+(m.role==='user'?'ai-user':'ai-bot')+'"><small>'+('user'===m.role?'Ты':m.local?'Быстрая команда':'Qwen')+'</small><div class="ai-text">'+esc(m.text)+'</div>'+
+ const bubbles=aiChat.map((m,i)=>'<div class="ai-bubble '+(m.role==='user'?'ai-user':'ai-bot')+'"><small>'+('user'===m.role?'Ты':m.local?'Быстрая команда':m.guide?'m4self · подсказка':'Qwen')+'</small><div class="ai-text">'+esc(m.text)+'</div>'+
  (m.proposal?'<div class="ai-draft"><strong>'+esc(m.proposal.draft.title||'Создать черновик из ответа')+'</strong><p class="note">'+esc(DRAFT_NAMES[m.proposal.kind]||'Черновик')+(m.proposal.kind==='events'?' · '+esc(m.proposal.draft.date)+' '+esc(m.proposal.draft.time):'')+'</p><button class="secondary wide" data-action="ai-apply" data-id="'+i+'">Проверить и добавить</button></div>':'')+'</div>').join('');
  const pending=aiPending?'<div class="ai-bubble ai-bot"><small>Qwen · '+(s.answer?'отвечает':'думает')+'</small><div class="ai-text">'+esc(displayAiAnswer(s.answer)||s.message||'Загружаю модель…')+'</div></div>':'';
  return bubbles+pending||'<p class="note">Задай вопрос или попроси добавить событие, задачу, цель или покупку. История остаётся в этом сеансе.</p>';
@@ -156,7 +157,7 @@ function aiPanel(){
  const native=aiNative(), s=native?readAi():{available:false,ready:false,busy:false};if(native)collectAi(s);aiLastMarkup=chatMarkup(s);
  const v=voiceNative()?readVoice():{available:false};
  const mic='<button id="voice-button" type="button" class="secondary" data-action="voice-start" '+(!v.available?'disabled':'')+' aria-label="Голосовой ввод"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></svg>Голос</button>';
- return panel('<div class="row between"><div><h3>Личный помощник</h3><p class="note">'+(s.ready?'Qwen · на устройстве':'Без облака · '+(native?'подключи модель':'быстрые команды'))+'</p></div><button class="secondary small-btn" data-action="ai-new">Новый чат</button></div>'+
+ return panel('<div class="row between"><div><h3>Личный помощник</h3><p id="ai-model-state" class="note">'+(s.ready?'Qwen · на устройстве':'Без облака · '+(native?'подключи модель':'быстрые команды'))+'</p></div><button class="secondary small-btn" data-action="ai-new">Новый чат</button></div>'+
  '<div id="ai-status" class="note section-margin" role="status">'+esc(s.label||(native?'Модель не подключена':'Qwen доступна в Android APK'))+'</div>'+
  (native?'<details class="section-margin" '+(!s.ready?'open':'')+'><summary>Модель</summary><p class="note">Если скачал комплект APK + AI, выбери распакованный GGUF. Модель проверяется перед импортом.</p><div class="stack section-margin"><button class="primary wide" data-action="ai-import">Подключить модель из файлов</button><button class="secondary wide" data-action="ai-download" data-value="small">Скачать Qwen3 0.6B · 397 МБ</button><button class="secondary wide" data-action="ai-download" data-value="large">Qwen3 1.7B · 1,28 ГБ</button>'+(s.ready?'<button class="secondary wide" data-action="ai-remove">Удалить модель</button>':'')+'</div></details>':'')+
  '<div id="ai-chat" class="ai-chat section-margin" role="log">'+aiLastMarkup+'</div>'+
@@ -175,9 +176,10 @@ function refreshVoice(){
 function refreshAi(){
  if(locked||page!=='assistant')return;refreshVoice();if(!aiNative())return;const el=$('#ai-status');if(!el)return;
  const s=readAi();collectAi(s);
+ const modelState=$('#ai-model-state');if(modelState)modelState.textContent=s.ready?'Qwen · на устройстве':'Без облака · подключи модель';
  el.textContent=(!s.available?'Движок недоступен на этом устройстве. ':s.ready?s.label+' · готова':'Модель не подключена')+(s.message?' · '+s.message:'');
  const chat=$('#ai-chat'),markup=chatMarkup(s);
- if(chat&&markup!==aiLastMarkup){const follow=chat.scrollHeight-chat.scrollTop-chat.clientHeight<60;chat.innerHTML=markup;aiLastMarkup=markup;if(follow)chat.scrollTop=chat.scrollHeight;}
+ if(chat&&markup!==aiLastMarkup){const follow=!!aiPending||chat.scrollHeight-chat.scrollTop-chat.clientHeight<80;chat.innerHTML=markup;aiLastMarkup=markup;if(follow)chat.scrollTop=chat.scrollHeight;}
  const send=$('#ai-send');if(send)send.disabled=Boolean(s.busy);
  const stop=$('#ai-stop');if(stop)stop.hidden=!s.busy;
 }
@@ -196,7 +198,7 @@ function renderSettings(){
  return heading('Настройки','')+section('Профиль')+panel('<div class="row between"><div><h3>'+esc(s.profile?.name||'Локальный профиль')+'</h3><small>'+esc(s.profile?AREAS[s.profile.focus]:'Не настроен')+'</small></div>'+btn('Изменить','profile','','secondary small-btn')+'</div>')+section('Виджет')+panel('<label class="switch-row"><div><h3>Расписание на виджете</h3><p class="note">Названия и время событий. С PIN остаются скрыты.</p></div><input type="checkbox" id="widget-details" '+(s.widgetDetails?'checked':'')+'></label>')+section('Внешний вид')+themeSettings(s)+section('Валюты')+panel('<label>Основная валюта<select id="currency-switch">'+curOpts(s.currency)+'</select></label><p class="note section-margin">Курсы для сводных сумм — гривен за 1 единицу валюты. Сохраняются вручную. Исходные операции остаются в собственной валюте.</p><form id="rates-form" class="form-grid section-margin">'+field('1 USD в UAH','USD',s.rates.USD??'','number','min="0.000001" step="any"')+field('1 EUR в UAH','EUR',s.rates.EUR??'','number','min="0.000001" step="any"')+'<small>Обновлено: '+esc(s.rateDate||'Не указано')+'</small><button class="primary">Сохранить курсы</button></form>')+
  section('Конфиденциальность')+panel('<p class="note">'+(nativeVault?'Локальное хранилище: AES-256-GCM, ключ в Android Keystore. Интернет-разрешение отсутствует.':'Веб-версия: данные остаются в браузере, но не шифруются самим приложением.')+'</p><div class="line"></div><div class="switch-row"><div><h3>PIN-код</h3><p class="note">Блокировка входа и скрытие экрана в Android.</p></div>'+btn(s.pin?'Изменить':'Включить','pin','','secondary small-btn')+'</div>'+ (s.pin?'<div class="row wrap section-margin">'+btn('Заблокировать','lock','','secondary small-btn')+btn('Убрать PIN','pin-remove','','secondary small-btn')+'</div>':'')+'<div class="line"></div><label class="switch-row"><div><h3>Напоминания в приложении</h3><p class="note">Показывать уведомление об открытых задачах на сегодня, когда приложение открыто. Фоновая доставка не подключена.</p></div><input type="checkbox" id="notify-switch" '+(s.notify?'checked':'')+'></label>')+
  section('Резервная копия')+panel('<p class="note">Данные хранятся в этом браузере. Экспорт JSON не зашифрован. Сделайте резервную копию перед очисткой браузера или сменой устройства. Копия содержит личные записи, поэтому храните её приватно.</p><div class="stack section-margin">'+btn(ico('download')+' Скачать JSON','backup-export','','primary wide')+btn('Восстановить из JSON','backup-import','','secondary wide')+(prior?'<p class="note">Есть локальная копия до последнего импорта.</p>'+btn('Откатить последний импорт','backup-restore-previous','','secondary wide')+btn('Удалить копию до импорта','backup-discard-previous','','secondary wide'):'')+'<input id="import-file" type="file" accept=".json,application/json" hidden></div>')+
- section('Приложение')+panel('<div class="row between"><div><h3>m4self</h3><small>Версия alpha 0.06</small></div>'+labelChip('PWA')+'</div><div class="line"></div><p class="note">В Chrome откройте меню ⋮ → «Установить приложение» или «Добавить на главный экран». После первой загрузки основные функции доступны без сети.</p><div class="section-margin">'+btn('Установить приложение','install','','secondary wide')+'</div>');
+ section('Приложение')+panel('<div class="row between"><div><h3>m4self</h3><small>Версия alpha 0.07</small></div>'+labelChip('PWA')+'</div><div class="line"></div><p class="note">В Chrome откройте меню ⋮ → «Установить приложение» или «Добавить на главный экран». После первой загрузки основные функции доступны без сети.</p><div class="section-margin">'+btn('Установить приложение','install','','secondary wide')+'</div>');
 }
 const labels={tasks:'Задача',goals:'Цель',events:'Событие',transactions:'Операция',budgets:'Лимит',wishes:'Покупка',diary:'Запись'};
 const textarea=(label,name,val='')=>'<label>'+esc(label)+'<textarea name="'+name+'" rows="4">'+esc(val)+'</textarea></label>';
@@ -328,9 +330,12 @@ document.addEventListener('submit',async e=>{
   if(s.busy)return;
   const command=aiMode==='auto'?quickDraft(question):null;
   if(command){aiChat.push({role:'user',text:question},{role:'assistant',text:'Подготовил черновик по указанной команде. Проверь и сохрани.',proposal:command,local:true});aiChat=aiChat.slice(-16);f.querySelector('[name=question]').value='';if(aiNative())refreshAi();else render();return;}
+  const guide= ['auto','chat'].includes(aiMode)?localAppGuide(question):null;
+  if(guide){aiChat.push({role:'user',text:question},{role:'assistant',text:guide,guide:true});aiChat=aiChat.slice(-16);f.querySelector('[name=question]').value='';if(aiNative())refreshAi();else render();return;}
   if(!s.ready||!s.available){toast('Подключи модель для свободного диалога.');return;}
-  const prompt=buildAiPrompt(state,question,aiContext,aiChat,aiMode),request=Number(window.M4selfAndroid.aiAsk(prompt));
-  if(request>0){aiChat.push({role:'user',text:question});aiChat=aiChat.slice(-15);aiPending={id:request,mode:aiMode};f.querySelector('[name=question]').value='';refreshAi()}else toast('Помощник занят. Попробуй чуть позже.');
+  const actual=resolveAiMode(question,aiMode,aiChat);
+  const prompt=buildAiPrompt(state,question,aiContext,aiChat,actual),request=Number(window.M4selfAndroid.aiAsk(prompt));
+  if(request>0){aiChat.push({role:'user',text:question});aiChat=aiChat.slice(-15);aiPending={id:request,mode:actual,question};f.querySelector('[name=question]').value='';refreshAi()}else toast('Помощник занят. Попробуй чуть позже.');
   return;
  }
  if(f.id==='edit-form')await editSubmit(f);

@@ -25,4 +25,5 @@ jobs:
       - name: Run real inference on synthetic data
         run: |
           javac -encoding UTF-8 -d /tmp/qwen-smoke/classes tests/qwen/AiEngine.java
-          timeout 300 java -cp /tmp/qwen-smoke/classes app.m4self.planner.AiEngine /tmp/qwen-smoke/libm4selfai.so /tmp/qwen.gguf
+          node tests/qwen/make-prompts.mjs /tmp/qwen-smoke/prompt.txt
+          timeout 300 java -cp /tmp/qwen-smoke/classes app.m4self.planner.AiEngine /tmp/qwen-smoke/libm4selfai.so /tmp/qwen.gguf /tmp/qwen-smoke/prompt.txt

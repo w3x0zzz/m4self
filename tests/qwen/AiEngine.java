@@ -21,6 +21,16 @@ public final class AiEngine {
         if(!(output.contains("2") || output.toLowerCase(java.util.Locale.ROOT).contains("две") || output.toLowerCase(java.util.Locale.ROOT).contains("двух")))
             throw new AssertionError("Qwen did not answer the synthetic count question");
         if(partials==0)throw new AssertionError("Native streaming did not emit output");
+        if(args.length>2){
+            try {
+                String actual=java.nio.file.Files.readString(java.nio.file.Path.of(args[2]));
+                nativeResetCancel();
+                String dialog=new String(nativeGenerate(args[1].getBytes(StandardCharsets.UTF_8),actual.getBytes(StandardCharsets.UTF_8)),StandardCharsets.UTF_8);
+                System.out.println("Application dialogue: "+dialog);
+                if(dialog.strip().length()<35 || dialog.matches("(?is)^\\s*(Привет|Здравствуйте)[!,. ]*(\\d{4}-\\d{2}-\\d{2}[.! ]*)?$") || dialog.startsWith("Ошибка") || dialog.startsWith("Не удалось"))
+                    throw new AssertionError("Application dialogue failed to give a substantive answer");
+            }catch(java.io.IOException e){throw new RuntimeException(e);}
+        }
         nativeCancel();
         String cancelled=new String(nativeGenerate(args[1].getBytes(StandardCharsets.UTF_8),prompt.getBytes(StandardCharsets.UTF_8)),StandardCharsets.UTF_8);
         if(!cancelled.equals("Остановлено."))throw new AssertionError("Native cancellation did not stop");
