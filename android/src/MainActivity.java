@@ -116,6 +116,11 @@ public final class MainActivity extends Activity {
         web.loadUrl(ROOT + "index.html");
     }
     private final class NativeBridge {
+        @JavascriptInterface public void updateWidget(String snapshot) {
+            if (snapshot == null || snapshot.length() > 200000) return;
+            runOnUiThread(() -> TodayWidget.saveSnapshot(MainActivity.this, snapshot));
+        }
+
         @JavascriptInterface public void exportFile(String name,String mime,String contents) {
             if (name == null || contents == null || mime == null || contents.length()>16000000 ||
                 !name.matches("[A-Za-z0-9._-]{1,120}") ||

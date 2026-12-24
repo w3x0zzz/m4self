@@ -1,4 +1,4 @@
-import {AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,hashPin} from './core.js';
+import {AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,hashPin,widgetSnapshot} from './core.js';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#modal');
 let state, readError='', editable=true;
 try{state=load(localStorage)}catch(e){state=initial();readError='Не удалось прочитать сохранение. Импортируйте резервную копию. Старые данные не перезаписываются.';editable=false}
@@ -38,7 +38,9 @@ function navigation(){
  $('#sidebar').innerHTML=brand()+VIEWS.map(x=>make(...x)).join('');
  $('#mobile-nav').innerHTML=[['home','Главная','home'],['calendar','Календарь','calendar'],['tasks','Задачи','check'],['finance','Финансы','wallet'],['more','Ещё','more']].map(x=>make(...x)).join('');
 }
+function syncWidget(){try{if(window.M4selfAndroid?.updateWidget)window.M4selfAndroid.updateWidget(JSON.stringify(editable?widgetSnapshot(state):{private:true,goals:0,due:{}}))}catch(e){console.warn("Виджет недоступен",e)}}
 function render(){
+ syncWidget();
  navigation();
  if(locked)return;
  const renders={home:renderHome,calendar:renderCalendar,tasks:renderTasks,goals:renderGoals,finance:renderFinance,wishes:renderWishes,study:()=>renderArea('study'),architecture:()=>renderArea('architecture'),work:()=>renderArea('work'),media:()=>renderArea('media'),statistics:renderStatistics,diary:renderDiary,settings:renderSettings,assistant:renderAssistant,more:renderMore};
@@ -154,7 +156,7 @@ function openForm(kind,id='',d={}){
  formModal((id?'Изменить: ':'Добавить: ')+labels[kind],f,kind,id);
 }
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
-function lock(){locked=true;dlg.close();main.innerHTML='';$('.layout').hidden=true;$('#mobile-nav').hidden=true;$('#lock-screen').hidden=false;$('#unlock-form').reset();$('#unlock-error').textContent='';$('#unlock-form input').focus()}
+function lock(){locked=true;syncWidget();dlg.close();main.innerHTML='';$('.layout').hidden=true;$('#mobile-nav').hidden=true;$('#lock-screen').hidden=false;$('#unlock-form').reset();$('#unlock-error').textContent='';$('#unlock-form input').focus()}
 function unlock(){locked=false;$('.layout').hidden=false;$('#mobile-nav').hidden=false;$('#lock-screen').hidden=true;render()}
 function pinDialog(remove=false){formModal(remove?'Отключить PIN':'Настроить PIN',(state.settings.pin?field('Текущий PIN','old','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+(!remove?field('Новый PIN (4–8 цифр)','pin','','password','required inputmode="numeric" pattern="[0-9]{4,8}"')+field('Повторите PIN','repeat','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+'<p class="note">PIN ограничивает открытие интерфейса, но не шифрует сохранённые данные.</p>',remove?'pin-remove':'pin')}
 async function editSubmit(form){

@@ -62,3 +62,11 @@ export function calendarICS(events){
  lines.push('END:VCALENDAR');return lines.join('\r\n')+'\r\n'
 }
 export async function hashPin(pin){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')}
+
+// The native widget receives aggregate counts only, never titles, money or diary data.
+export function widgetSnapshot(state){
+ if(state.settings.pin)return {private:true,goals:0,due:{}};
+ const due=Object.create(null);
+ for(const task of state.tasks){if(!task.done&&/^\d{4}-\d{2}-\d{2}$/.test(task.due||''))due[task.due]=(due[task.due]||0)+1;}
+ return {private:false,goals:state.goals.filter(g=>goalProgress(g)<100).length,due};
+}

@@ -22,7 +22,7 @@ s=s.replace("function download(name,data,type){", "function download(name,data,t
 s=s.replace("case 'report-copy':try{", "case 'report-copy':if(window.M4selfAndroid){window.M4selfAndroid.copyText(report(state,false));break;}try{")
 s=s.replace("if('serviceWorker' in navigator)", "if(!window.M4selfAndroid && 'serviceWorker' in navigator)")
 s=s.replace("labelChip('PWA')", "labelChip('Android APK')")
-s=s.replace('Версия 0.1.0','Версия 0.1.1')
+s=s.replace('Версия 0.1.0','Версия 0.1.2')
 s=s.replace("Данные хранятся в этом браузере.", "Данные хранятся в этом приложении.")
 s=s.replace("В Chrome откройте меню ⋮ → «Установить приложение» или «Добавить на главный экран».", "Приложение установлено на Android.")
 # Remove standalone browser installation CTA from Android.
@@ -33,7 +33,7 @@ node --check "$BUILD/assets/app.js"
 "$TOOLS/aapt2" compile --dir android/res -o "$BUILD/resources.zip"
 "$TOOLS/aapt2" link -I "$PLATFORM" --manifest android/AndroidManifest.xml \
   -A "$BUILD/assets" --java "$BUILD/gen" -o "$BUILD/unsigned.apk" "$BUILD/resources.zip"
-javac -encoding UTF-8 -source 8 -target 8 -classpath "$PLATFORM" -d "$BUILD/classes" android/src/MainActivity.java
+javac -encoding UTF-8 -source 8 -target 8 -classpath "$PLATFORM" -d "$BUILD/classes" android/src/*.java "$BUILD/gen/app/m4self/planner/R.java"
 jar cf "$BUILD/classes.jar" -C "$BUILD/classes" .
 "$TOOLS/d8" --release --min-api 26 --lib "$PLATFORM" --output "$BUILD/dex" "$BUILD/classes.jar"
 (cd "$BUILD/dex" && zip -q -j "$BUILD/unsigned.apk" classes.dex)

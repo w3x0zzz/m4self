@@ -8,3 +8,13 @@ test('diary exclusion by default and unsafe URL blocked',()=>{const s=initial();
 test('invalid input and duplicate identifiers rejected',()=>{const s=initial();s.transactions.push({id:'x',title:'x',category:'x',date:'2026-01-01',currency:'USD',amount:-1,type:'income'});assert.throws(()=>validate(s));s.transactions[0].amount=1;assert.doesNotThrow(()=>validate(s));s.transactions.push({...s.transactions[0]});assert.throws(()=>validate(s));});
 test('calendar escape and all-day interval',()=>{const v=calendarICS([{id:'x',title:'A,B',note:'one\ntwo',date:'2026-01-01',time:'',duration:60}]);assert.match(v,/SUMMARY:A\\,B/);assert.match(v,/DTEND;VALUE=DATE:20260102/);assert.match(v,/DESCRIPTION:one\\ntwo/)});
 test('PIN hash is deterministic, not plaintext',async()=>{const h=await hashPin('1234');assert.match(h,/^[a-f0-9]{64}$/);assert.equal(h,await hashPin('1234'));assert.notEqual(h,await hashPin('1235'))});
+
+test('widget contains only aggregate counts and hides data when PIN is set',async()=>{
+ const {initial,widgetSnapshot}=await import('../core.js');
+ const s=initial();s.tasks=[{title:'Secret title',due:'2026-12-24',done:false},{due:'2026-12-24',done:true},{due:'',done:false}];
+ s.goals=[{steps:[{done:false}]}];s.diary=[{text:'PRIVATE'}];s.transactions=[{amount:12345}];
+ const w=widgetSnapshot(s);
+ assert.equal(w.due['2026-12-24'],1);assert.equal(w.goals,1);
+ assert.ok(!JSON.stringify(w).includes('Secret'));assert.ok(!JSON.stringify(w).includes('12345'));assert.ok(!JSON.stringify(w).includes('PRIVATE'));
+ s.settings.pin='set';assert.deepEqual(widgetSnapshot(s),{private:true,goals:0,due:{}});
+});
