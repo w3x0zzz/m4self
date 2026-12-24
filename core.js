@@ -24,7 +24,7 @@ export function validate(data){
  if(!isObj(data)||data.version!==SCHEMA||!isObj(data.settings))throw Error('Неподдерживаемый формат резервной копии.');
  const s=data.settings;
  if(s.accent!==undefined&&!validAccent(s.accent))throw Error('Некорректный акцент.');
- if(!currency(s.currency)||!isObj(s.rates)||s.rates.UAH!==1||!['USD','EUR'].every(k=>s.rates[k]===null||(money(s.rates[k])&&s.rates[k]>0))||!(s.pin==null||/^[a-f0-9]{64}$/.test(s.pin))||typeof s.notify!=='boolean'||typeof s.diaryInReport!=='boolean')throw Error('Некорректные настройки.');
+ if(!currency(s.currency)||!isObj(s.rates)||s.rates.UAH!==1||!['USD','EUR'].every(k=>s.rates[k]===null||(money(s.rates[k])&&s.rates[k]>0))||!(s.pin==null||validPinRecord(s.pin))||typeof s.notify!=='boolean'||typeof s.diaryInReport!=='boolean')throw Error('Некорректные настройки.');
  const seen=new Set();
  const item=(x,checks)=>isObj(x)&&string(x.id)&&x.id.length<150&&!seen.has(x.id)&&seen.add(x.id)&&checks(x);
  const validators={
@@ -73,6 +73,49 @@ export function calendarICS(events){
  lines.push('END:VCALENDAR');return lines.join('\r\n')+'\r\n'
 }
 export async function hashPin(pin){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pin));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')}
+const PIN_ITERATIONS=600000;
+const pinHex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+const pinBytes=hex=>Uint8Array.from(hex.match(/../g),x=>parseInt(x,16));
+export const validPinRecord=x=>typeof x==='string'&&(/^[a-f0-9]{64}$/.test(x)||/^pbkdf2-sha256\$600000\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(x));
+async function pinDerive(pin,salt){
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);
+ return pinHex(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:PIN_ITERATIONS},key,256)));
+}
+export async function makePin(pin){
+ if(!/^\d{4,8}$/.test(pin))throw Error('PIN: 4–8 цифр.');
+ const salt=crypto.getRandomValues(new Uint8Array(16));
+ return 'pbkdf2-sha256$'+PIN_ITERATIONS+'$'+pinHex(salt)+'$'+await pinDerive(pin,salt);
+}
+export async function verifyPin(pin,record){
+ if(!validPinRecord(record)||!/^\d{4,8}$/.test(pin))return false;
+ const parts=record.split('$'), actual=parts.length===1?await hashPin(pin):await pinDerive(pin,pinBytes(parts[2])), expected=parts.at(-1);
+ let diff=0;for(let i=0;i<expected.length;i++)diff|=actual.charCodeAt(i)^expected.charCodeAt(i);
+ return diff===0;
+}
+// The APK exclusively uses the synchronous device vault. Legacy records migrate once,
+// and are deleted only after an exact native read-back. Web builds remain browser-local.
+export function createStorage(legacy,bridge){
+ if(typeof bridge?.vaultRead!=='function')return legacy;
+ const slots=['m4self-v1','m4self-before-import-v1'];
+ const check=slot=>{if(!slots.includes(slot))throw Error('Неизвестный раздел хранилища.');};
+ const read=slot=>{
+  check(slot);const result=JSON.parse(bridge.vaultRead(slot));
+  if(result?.ok!==true||!(result.value===null||typeof result.value==='string'))throw Error('Защищённое хранилище недоступно.');
+  return result.value;
+ };
+ const getItem=slot=>{
+  const current=read(slot),old=legacy.getItem(slot);
+  if(current!==null){
+   if(old!==null&&old!==undefined){if(old!==current)throw Error('Обнаружены разные локальные копии.');legacy.removeItem(slot);}
+   return current;
+  }
+  if(old===null||old===undefined)return null;
+  if(!bridge.vaultWrite(slot,old)||read(slot)!==old)throw Error('Не удалось перенести локальные данные.');
+  legacy.removeItem(slot);return old;
+ };
+ return {getItem,setItem(slot,value){check(slot);if(!bridge.vaultWrite(slot,value))throw Error('Не удалось записать защищённые данные.');const old=legacy.getItem(slot);if(old!==null&&old!==undefined){if(read(slot)!==value)throw Error('Запись не подтверждена.');legacy.removeItem(slot);}},removeItem(slot){check(slot);if(!bridge.vaultRemove(slot))throw Error('Не удалось удалить локальную копию.');legacy.removeItem(slot);}};
+}
+
 
 // The native widget receives aggregate counts only, never titles, money or diary data.
 export function widgetSnapshot(state){

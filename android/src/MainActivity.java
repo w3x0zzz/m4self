@@ -20,6 +20,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.view.WindowManager;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -37,11 +38,13 @@ public final class MainActivity extends Activity {
         "icons/icon.svg","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png"));
     private WebView web;
     private AiEngine ai;
+    private LocalVault vault;
     private ValueCallback<Uri[]> picker;
     private String pendingExport;
     private boolean saving;
+    private long backgroundAt;
     private boolean local(Uri u) {
-        return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) &&
+        return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getUserInfo() == null &&
                (u.getPort() == -1 || u.getPort() == 443);
     }
     private WebResourceResponse error() {
@@ -60,7 +63,12 @@ public final class MainActivity extends Activity {
             "application/manifest+json";
         try {
             InputStream in = getAssets().open(file);
-            return new WebResourceResponse(mime, file.endsWith(".png") ? null : "utf-8", in);
+            java.util.Map<String,String> headers = new java.util.HashMap<>();
+            headers.put("X-Content-Type-Options", "nosniff");
+            headers.put("Cache-Control", "no-store");
+            if (file.endsWith(".html")) headers.put("Content-Security-Policy",
+                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'");
+            return new WebResourceResponse(mime, file.endsWith(".png") ? null : "utf-8", 200, "OK", headers, in);
         } catch (Exception e) { return error(); }
     }
     private void external(Uri uri) {
@@ -71,6 +79,10 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         ai = new AiEngine(this);
+        vault = new LocalVault(this);
+        // Until the trusted local UI has loaded its privacy preference, hide window snapshots.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        WebView.setWebContentsDebuggingEnabled(false);
         getWindow().setStatusBarColor(Color.rgb(9,8,13));
         getWindow().setNavigationBarColor(Color.rgb(9,8,13));
         web = new WebView(this);
@@ -79,6 +91,9 @@ public final class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
+        s.setBlockNetworkLoads(true);
         s.setAllowContentAccess(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportMultipleWindows(false);
@@ -88,8 +103,13 @@ public final class MainActivity extends Activity {
                 return asset(r.getUrl());
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                if (local(r.getUrl())) return false;
-                if (r.isForMainFrame() && r.hasGesture()) external(r.getUrl());
+                if (!r.isForMainFrame()) return true;
+                Uri u=r.getUrl();
+                if (local(u)) {
+                    String path=u.getPath();
+                    return !(path==null || "/".equals(path) || "/index.html".equals(path));
+                }
+                if (r.hasGesture()) external(u);
                 return true;
             }
         });
@@ -118,6 +138,16 @@ public final class MainActivity extends Activity {
         web.loadUrl(ROOT + "index.html");
     }
     private final class NativeBridge {
+        @JavascriptInterface public String vaultRead(String slot) { return vault.read(slot); }
+        @JavascriptInterface public boolean vaultWrite(String slot,String value) { return vault.write(slot,value); }
+        @JavascriptInterface public boolean vaultRemove(String slot) { return vault.remove(slot); }
+        @JavascriptInterface public void privateScreen(boolean enabled) {
+            runOnUiThread(() -> {
+                if (enabled) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            });
+        }
+
         @JavascriptInterface public String aiStatus() { return ai.state(); }
         @JavascriptInterface public void aiDownload(String model) {
             String url = "large".equals(model)
@@ -163,7 +193,13 @@ public final class MainActivity extends Activity {
             if(contents==null || contents.length()>16000000) return;
             runOnUiThread(()->{
                 ClipboardManager cm=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(ClipData.newPlainText("m4self",contents));
+                ClipData clip=ClipData.newPlainText("m4self",contents);
+                if (android.os.Build.VERSION.SDK_INT >= 24) {
+                    android.os.PersistableBundle flags=new android.os.PersistableBundle();
+                    flags.putBoolean("android.content.extra.IS_SENSITIVE",true);
+                    clip.getDescription().setExtras(flags);
+                }
+                cm.setPrimaryClip(clip);
                 Toast.makeText(MainActivity.this,"Отчёт скопирован",Toast.LENGTH_SHORT).show();
             });
         }
@@ -185,6 +221,16 @@ public final class MainActivity extends Activity {
                 }catch(Exception e){Toast.makeText(this,"Не удалось сохранить файл",Toast.LENGTH_LONG).show();}
             }
         }
+    }
+    @Override protected void onPause() {
+        backgroundAt=android.os.SystemClock.elapsedRealtime();
+        super.onPause();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        if (web!=null && backgroundAt>0 && android.os.SystemClock.elapsedRealtime()-backgroundAt>=60000L)
+            web.evaluateJavascript("window.m4selfAutoLock && window.m4selfAutoLock()", null);
+        backgroundAt=0;
     }
     @Override public void onBackPressed(){
         if(web!=null && web.canGoBack()) web.goBack(); else super.onBackPressed();

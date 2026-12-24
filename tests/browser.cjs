@@ -19,7 +19,7 @@ const assert=require('node:assert/strict');
  const ics=p.waitForEvent('download');await p.locator('[data-action=calendar-export]').click();assert.match((await ics).suggestedFilename(),/\.ics$/);
  await go('diary');await add('diary');await fill('title','Секретный тест');await fill('text','НЕ В ОТЧЁТ');await save();await go('assistant');assert.ok(!(await p.locator('main').innerText()).includes('НЕ В ОТЧЁТ'));
  await go('settings');const dl=p.waitForEvent('download');await p.locator('[data-action=backup-export]').click();const file=await dl;assert.match(file.suggestedFilename(),/\.json$/);const backup=await file.path();
- await p.locator('[data-action=pin]').click();await fill('pin','1234');await fill('repeat','1234');await save();await p.locator('[data-action=lock]').click();assert.equal(await p.locator('#lock-screen').isVisible(),true);await p.locator('#unlock-form input').fill('1234');await p.locator('#unlock-form button').click();await p.locator('#lock-screen').waitFor({state:'hidden'});
+ await p.locator('[data-action=pin]').click();await fill('pin','1234');await fill('repeat','1234');await save();assert.equal(await p.locator('#lock-screen').isVisible(),true);await p.locator('#unlock-form input').fill('1234');await p.locator('#unlock-form button').click();await p.locator('#lock-screen').waitFor({state:'hidden'});
  await p.locator('[data-action=pin-remove]').click();await fill('old','1234');await save();
  p.once('dialog',d=>d.accept());await p.locator('#import-file').setInputFiles(backup);await p.waitForTimeout(200);
  await go('goals');assert.match(await p.locator('main').innerText(),/Тест цели/);

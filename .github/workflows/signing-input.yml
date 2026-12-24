@@ -16,6 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm test
+      - name: Test authenticated encryption
+        run: |
+          mkdir -p /tmp/m4self-vault-test
+          javac -d /tmp/m4self-vault-test android/src/VaultCrypto.java tests/VaultCryptoTest.java
+          java -cp /tmp/m4self-vault-test app.m4self.planner.VaultCryptoTest
       - run: bash android/native/build-native.sh
       - run: bash android/build.sh
       - run: unzip -l android/out/aligned.apk | grep lib/arm64-v8a/libm4selfai.so

@@ -1,31 +1,49 @@
-# m4self · 0.1.0
+# m4self
 
-Персональный планировщик на русском. Адаптивная PWA без сервера, аккаунтов, аналитики и платных API. Все списки изначально пустые; данные устройства не входят в исходники.
+**A private, local-first personal planner for Android.**
 
-## Установка на GitHub Pages
+A minimal AMOLED interface with liquid-metal accents, a customizable color palette, and short, fluid transitions. Plan your day, manage your goals, and keep track of your money — without an account or a cloud backend.
 
-1. Создать публичный репозиторий `m4self` в собственном аккаунте GitHub.
-2. Загрузить содержимое архива в корень ветки `main` (включая `.nojekyll`; не загружать резервные копии, дневник или данные браузера).
-3. Settings → Pages → Build and deployment → Deploy from a branch → main → / (root) → Save.
-4. После успешного деплоя открыть адрес, указанный на странице Pages, через Chrome Android. Меню ⋮ → Установить приложение / Добавить на главный экран.
+[Download the latest Android APK](https://github.com/w3x0zzz/m4self/releases) · [Open the web edition](https://w3x0zzz.github.io/m4self/)
 
-Прямой локальный запуск: `python3 -m http.server 8765`, открыть http://localhost:8765. Для установки и service worker нужен HTTPS или localhost. Обновления: меняйте имя кэша в sw.js при изменениях.
+## Features
 
-## Что работает
+- **Daily planning:** tasks, calendar events, goals with milestones, and a compact dashboard.
+- **Personal finance:** income, expenses, budgets, savings, and UAH / USD / EUR support with manually managed exchange rates.
+- **Wishlist:** priorities, target prices, savings progress, and manual price history.
+- **Focus areas:** studies, exams, architectural drawing, freelance work, content creation, and streaming.
+- **Private journal:** entries stored locally, excluded from AI context and reports by default.
+- **On-device assistant:** optional Qwen3 0.6B or 1.7B, running natively through llama.cpp. Model files are downloaded separately and verified before import. Suggested task and goal changes require explicit confirmation.
+- **Android widget:** upcoming task counts and goal counts, hidden when the PIN is enabled.
+- **Backups:** portable JSON export/import with a recoverable pre-import copy, plus optional text and calendar exports.
 
-- Главная, задачи, цели с этапами, календарь и экспорт ICS.
-- Финансы: отдельные валюты UAH/USD/EUR, ручные курсы, доходы и расходы, лимиты по категориям, диаграммы, краткие материалы.
-- Покупки: ссылка, приоритет, желаемая сумма, накопления, ручная история цен.
-- Учёба, архитектура, фриланс, медийка — отдельные планы задач; статистика.
-- Дневник, локальное хранение, резервные копии JSON, отчёт TXT без дневника по умолчанию, опциональный PIN.
-- Офлайн-кэш ресурсов после первого успешного открытия; уведомления только внутри открытого приложения.
+The application interface is currently in Russian. This repository documentation is in English.
 
-PIN — блокировка интерфейса, не шифрование. Браузер может очистить локальное хранилище; делайте приватные резервные копии. Экспорт JSON включает дневник и PIN-хеш. Не выкладывайте экспорт на GitHub. Никаких внешних запросов с данными приложения; ссылки на магазины открываются по действию пользователя. Каждый домен/профиль браузера хранит свою копию.
+## Privacy and security
 
-## Ограничения
+The Android app is designed to work offline. It has **no INTERNET permission**, no account system, no analytics SDK, and no server-side storage. External shop and model-download links open in your browser only when you choose them.
 
-Без автоматических курсов, автоматического мониторинга цен, облачной синхронизации, фоновых push-уведомлений и языковой ИИ-модели. Обзор вычисляется локально; вы сами решаете, передавать ли отчёт ChatGPT. Историю цен не конвертируем автоматически. Накопления покупки — вручную отмеченная сумма, не отдельный банковский счёт.
+Starting with alpha 0.05, planner records and the pre-import recovery copy are encrypted using **AES-256-GCM**, with an app-bound key generated in the Android Keystore. Previous versions' browser storage is moved to the encrypted vault and removed from active WebView storage only after a successful read-back. Errors do not silently create an empty replacement. The optional PIN uses a salted PBKDF2 verifier; PIN-protected screens block ordinary screenshots and recent-app previews, and lock again after a minute away from the app. A short in-session cooldown follows repeated failed unlock attempts.
 
-## Проверки
+The Android Keystore key is device/app-installation bound. **Deleting app data or uninstalling can permanently destroy access to the encrypted records.** Keep a private backup before upgrading or changing devices. Exported JSON and text files are not encrypted; their destination and handling are your responsibility. The PWA uses browser-local storage and does **not** have the Android encrypted vault or screenshot protection. Historical plaintext remnants from versions before alpha 0.05 cannot be guaranteed to be erased from flash storage. Rooted or compromised devices, malicious accessibility services, and access to an already-unlocked app are outside the protection guarantees. This is an alpha project, not an independently audited security product.
 
-`npm test` выполняет unit-тесты Node.js. Для браузерного сценария `tests/browser.cjs` нужны Playwright и установленный Chromium; сначала запустите HTTP-сервер. Используйте `CHROMIUM_PATH` для другого пути браузера, `APP_URL` для другого адреса. Все тестовые данные синтетические и создаются только внутри тестов. Android-установка проверяется на реальном устройстве после публикации.
+## Install
+
+1. Download the matching APK from [Releases](https://github.com/w3x0zzz/m4self/releases).
+2. Open it on an Android 8.0+ ARM64 device. Android may ask whether to allow your browser or file manager to install this app.
+3. When updating a previously signed m4self installation, install over the existing app to preserve data. Do not uninstall just to resolve an update error without first exporting a backup.
+
+For the PWA, open the [web edition](https://w3x0zzz.github.io/m4self/) in Chrome and use its install/add-to-home-screen option. The two editions have separate local storage.
+
+## Development
+
+- Vanilla JavaScript, CSS, and HTML; a native Java Android shell with llama.cpp for optional on-device inference.
+- Run the web app locally: `python3 -m http.server 8765`, then open `http://localhost:8765/`.
+- Run unit tests: `npm test`.
+- Browser motion and PIN smoke tests: `tests/motion.cjs` (Playwright and Chrome; set `APP_URL` / `CHROMIUM_PATH` as needed).
+- Android build: `bash android/native/build-native.sh` and `bash android/build.sh`, with an Android SDK/NDK and Java toolchain.
+- Release APKs are signed outside the repository. Private signing keys, real planner data, exported backups, and model weights do not belong in Git.
+
+## Current limitations
+
+Active development: manual exchange rates and prices, in-app reminders only, no cloud synchronization, no automatic price monitoring, and no built-in encrypted backup file format. Qwen availability and speed depend on device memory and the imported model.
