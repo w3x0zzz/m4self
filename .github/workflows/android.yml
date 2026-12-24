@@ -1,12 +1,8 @@
 name: Build Android APK
 on:
-  push:
-    paths:
-      - 'android/**'
-      - '.github/workflows/android.yml'
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -19,10 +15,3 @@ jobs:
         with:
           name: m4self-android
           path: android/out/m4self.apk
-      - name: Publish Android widget update
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! gh release view android-v0.1.2 >/dev/null 2>&1; then
-            gh release create android-v0.1.2 android/out/m4self.apk --target "$GITHUB_SHA" --title "m4self Android 0.1.2" --notes "Android home-screen widget and fixed header logo; local data only. This build has a temporary signing key. Export a backup before replacing with a future build." --prerelease
-          fi
