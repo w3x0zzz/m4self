@@ -31,11 +31,12 @@ import java.util.Set;
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String ROOT = "https://" + HOST + "/";
-    private static final int PICK = 21, SAVE = 22;
+    private static final int PICK = 21, SAVE = 22, MODEL_PICK = 23;
     private static final Set<String> FILES = new HashSet<>(Arrays.asList(
         "index.html","styles.css","app.js","core.js","manifest.webmanifest","sw.js",
         "icons/icon.svg","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png"));
     private WebView web;
+    private AiEngine ai;
     private ValueCallback<Uri[]> picker;
     private String pendingExport;
     private boolean saving;
@@ -69,6 +70,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        ai = new AiEngine(this);
         getWindow().setStatusBarColor(Color.rgb(9,8,13));
         getWindow().setNavigationBarColor(Color.rgb(9,8,13));
         web = new WebView(this);
@@ -116,6 +118,27 @@ public final class MainActivity extends Activity {
         web.loadUrl(ROOT + "index.html");
     }
     private final class NativeBridge {
+        @JavascriptInterface public String aiStatus() { return ai.state(); }
+        @JavascriptInterface public void aiDownload(String model) {
+            String url = "large".equals(model)
+                ? "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
+                : "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf";
+            runOnUiThread(() -> external(Uri.parse(url)));
+        }
+        @JavascriptInterface public void aiImport() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                try { startActivityForResult(i,MODEL_PICK); }
+                catch(Exception e) { Toast.makeText(MainActivity.this,"Не удалось открыть файлы",Toast.LENGTH_SHORT).show(); }
+            });
+        }
+        @JavascriptInterface public void aiAsk(String prompt) { ai.ask(prompt); }
+        @JavascriptInterface public void aiStop() { ai.stop(); }
+        @JavascriptInterface public void aiClear() { ai.clear(); }
+        @JavascriptInterface public void aiRemove() { ai.remove(); }
+
         @JavascriptInterface public void updateWidget(String snapshot) {
             if (snapshot == null || snapshot.length() > 200000) return;
             runOnUiThread(() -> TodayWidget.saveSnapshot(MainActivity.this, snapshot));
@@ -147,7 +170,9 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode==PICK && picker!=null){
+        if(requestCode==MODEL_PICK){
+            if(resultCode==RESULT_OK && data!=null && data.getData()!=null)ai.importFile(data.getData());
+        } else if(requestCode==PICK && picker!=null){
             Uri uri=resultCode==RESULT_OK && data!=null ? data.getData() : null;
             picker.onReceiveValue(uri==null?null:new Uri[]{uri});picker=null;
         } else if(requestCode==SAVE) {

@@ -3,17 +3,22 @@ on:
   push:
     paths:
       - '.github/workflows/signing-input.yml'
+      - 'android/**'
+      - 'app.js'
+      - 'core.js'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: npm test
+      - run: bash android/native/build-native.sh
       - run: bash android/build.sh
+      - run: unzip -l android/out/aligned.apk | grep lib/arm64-v8a/libm4selfai.so
       - name: Collect unsigned package and Android signing utility
         run: |
           mkdir -p android/signing-input

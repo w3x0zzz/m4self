@@ -14,6 +14,7 @@ BUILD="$PWD/android/out"
 rm -rf "$BUILD"; mkdir -p "$BUILD/assets" "$BUILD/classes" "$BUILD/dex" "$BUILD/gen"
 cp index.html styles.css app.js core.js manifest.webmanifest sw.js "$BUILD/assets/"
 cp -r icons "$BUILD/assets/"
+if [[ -f android/native-cache/llama/LICENSE ]]; then cp android/native-cache/llama/LICENSE "$BUILD/assets/llama-LICENSE.txt"; fi
 python3 - "$BUILD/assets/app.js" <<'PY'
 from pathlib import Path
 import sys
@@ -22,7 +23,7 @@ s=s.replace("function download(name,data,type){", "function download(name,data,t
 s=s.replace("case 'report-copy':try{", "case 'report-copy':if(window.M4selfAndroid){window.M4selfAndroid.copyText(report(state,false));break;}try{")
 s=s.replace("if('serviceWorker' in navigator)", "if(!window.M4selfAndroid && 'serviceWorker' in navigator)")
 s=s.replace("labelChip('PWA')", "labelChip('Android APK')")
-s=s.replace('Версия 0.1.0','Версия 0.1.3')
+s=s.replace('Версия 0.1.0','Версия alpha 0.01')
 s=s.replace("Данные хранятся в этом браузере.", "Данные хранятся в этом приложении.")
 s=s.replace("В Chrome откройте меню ⋮ → «Установить приложение» или «Добавить на главный экран».", "Приложение установлено на Android.")
 # Remove standalone browser installation CTA from Android.
@@ -37,6 +38,11 @@ javac -encoding UTF-8 -source 8 -target 8 -classpath "$PLATFORM" -d "$BUILD/clas
 jar cf "$BUILD/classes.jar" -C "$BUILD/classes" .
 "$TOOLS/d8" --release --min-api 26 --lib "$PLATFORM" --output "$BUILD/dex" "$BUILD/classes.jar"
 (cd "$BUILD/dex" && zip -q -j "$BUILD/unsigned.apk" classes.dex)
+if [[ -f android/native-cache/build/libm4selfai.so ]]; then
+  mkdir -p "$BUILD/native/lib/arm64-v8a"
+  cp android/native-cache/build/libm4selfai.so "$BUILD/native/lib/arm64-v8a/"
+  (cd "$BUILD/native" && zip -q "$BUILD/unsigned.apk" lib/arm64-v8a/libm4selfai.so)
+fi
 "$TOOLS/zipalign" -f -p 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
 # CI produces an unsigned aligned APK. The signing key is never part of the repository.
 if [[ -n "${M4SELF_KEYSTORE:-}" ]]; then
