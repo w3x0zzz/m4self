@@ -58,3 +58,10 @@ Active development: manual exchange rates and prices, in-app reminders only, no 
 The home focus card links to an upcoming event or a priority task. Finance and statistics show daily closing balances over 7, 30 or 90 days. Missing exchange rates are flagged. The assistant calculates task counts, daily plans and balances directly from local records. With optional auto-save enabled, up to eight explicit scheduling commands can be saved together. Duplicate batches are rejected. Session undo is available until records change. Generative model drafts and financial actions still require confirmation.
 
 Maintenance build (alpha 0.08, Android build 14): compact labels and empty states, collapsible export and learning controls, single-use confirmed AI drafts, form validation before persistence, and cached widget updates.
+
+### Online utilities (alpha 0.08 maintenance build 15)
+- Android fetches official daily reference rates (UAH/USD/EUR) from the National Bank of Ukraine over HTTPS; the last successful rate is retained when offline. Rates are not cash-exchange quotes.
+- Nearby exchanges open in Google Maps, which manages location permission itself.
+- Import CSV/TSV/XLSX (first sheet) or paste a transaction table from a bank statement. Review signed amounts and currencies before saving; repeated rows are detected by matching transaction fields. Imported movements are not a verified bank account balance. PDF and direct bank sign-in are not supported.
+- For cloud conversation, review and copy a prompt, then open ChatGPT and paste it manually. An optional finance summary contains monthly per-currency totals, no merchant descriptions or diary. This is a handoff, not a hosted API integration. The optional local model remains available under a collapsed section.
+- Native private data remain in the encrypted device vault. No personal data or API secrets are included in source or releases.

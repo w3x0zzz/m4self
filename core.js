@@ -312,3 +312,148 @@ export function planInsert(s,batch){
  for(const k of ['tasks','events'])next[k]=[...s[k],...added.filter(x=>x.kind===k).map(x=>x.item)];
  validate(next);return {next,added};
 }
+
+// Public reference rates, never retail exchange quotes.
+export function parseNbuRates(data){
+ const rows=Array.isArray(data)?data:[], result={UAH:1};
+ let effective='';
+ for(const cc of ['USD','EUR']){
+  const r=rows.find(x=>x?.cc===cc);
+  if(!r||!Number.isFinite(r.rate)||r.rate<=0||r.rate>100000||!/^\d{2}\.\d{2}\.\d{4}$/.test(r.exchangedate))throw Error('НБУ не вернул полный курс.');
+  const d=r.exchangedate.split('.').reverse().join('-');
+  if(!date(d)||(effective&&effective!==d))throw Error('Некорректная дата курса.');
+  effective=d;result[cc]=r.rate;
+ }
+ return {rates:result,rateDate:effective,rateSource:'NBU'};
+}
+// CSV/TSV input is treated as untrusted text, not spreadsheet formulas.
+function statementRows(text,sep){
+ const rows=[];let row=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++}else quoted=!quoted}
+  else if(!quoted&&c===sep){row.push(cell);cell=''}
+  else if(!quoted&&(c==='\n'||c==='\r')){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=''}
+  else cell+=c;
+ }
+ if(quoted)throw Error('Незакрытые кавычки в выписке.');
+ row.push(cell);if(row.some(x=>x.trim()))rows.push(row);return rows;
+}
+const head=x=>x.toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const aliases={
+ date:['date','transaction date','дата','дата операції','дата операции','дата транзакції','дата транзакции','дата проведення','дата платежу'],
+ title:['description','merchant','details','опис','опис операції','призначення','призначення платежу','деталі','описание','назначение платежа','назва','название','операція','операция'],
+ amount:['amount','сума','сумма','сума операції','сума транзакції','сумма операции','сума в валюті рахунку','сума за рахунком'],
+ currency:['currency','валюта','валюта операції','валюта рахунку','валюта счета'],
+ income:['credit','income','надходження','зарахування','кредит','приход','доход'],
+ expense:['debit','expense','списання','витрати','дебет','расход'],
+ type:['type','direction','тип','тип операції','тип операции','напрямок']
+};
+function statementAmount(raw){
+ const s=String(raw??'').trim().replace(/[\s\u00a0\u202f]/g,'').replace('−','-');
+ if(!s)return 0;
+ let n=s;
+ if(n.includes(',')&&n.includes('.')){n=n.lastIndexOf(',')>n.lastIndexOf('.')?n.replaceAll('.','').replace(',','.'):n.replaceAll(',','')}
+ else n=n.replace(',','.');
+ if(!/^[+-]?\d+(?:\.\d{1,2})?$/.test(n)||!Number.isFinite(+n)||Math.abs(+n)>1e12)throw Error('Неверная сумма');
+ return Math.round(+n*100)/100;
+}
+function statementDate(raw){
+ const s=raw.trim();const m=s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:\s.*)?$/);
+ const d=m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):s.match(/^\d{4}-\d{2}-\d{2}(?:$|[ T])/)?.[0].slice(0,10);
+ if(!d||!date(d))throw Error('Неверная дата');return d;
+}
+export function parseStatement(text,defaultCurrency='UAH'){
+ if(typeof text!=='string'||text.length>2e6||!currency(defaultCurrency))throw Error('Файл слишком большой или валюта не поддерживается.');
+ const input=text.replace(/^\uFEFF/,'');let rows,cols,start;
+ for(const sep of [';','\t',',']){
+  const candidate=statementRows(input,sep);
+  for(let i=0;i<Math.min(20,candidate.length);i++){
+   const h=candidate[i].map(head), c=Object.fromEntries(Object.entries(aliases).map(([k,a])=>[k,h.findIndex(x=>a.includes(x))]));
+   if(c.date>=0&&c.title>=0&&(c.amount>=0||(c.income>=0&&c.expense>=0))){rows=candidate;cols=c;start=i+1;break}
+  }
+  if(rows)break;
+ }
+ if(!rows)throw Error('Нужны столбцы: дата, описание, сумма (или приход и расход).');
+ if(rows.length-start>10000||rows.length===start)throw Error('Нет операций или их слишком много.');
+ return rows.slice(start).map((r,i)=>{
+  try{
+   const get=k=>cols[k]>=0?String(r[cols[k]]??'').trim():'';
+   const d=statementDate(get('date')),rawCurrency=get('currency').toUpperCase();
+   const c=({'ГРН':'UAH','₴':'UAH','€':'EUR','$':'USD','840':'USD','978':'EUR','980':'UAH'})[rawCurrency]||rawCurrency||defaultCurrency;
+   if(!currency(c))throw Error('Неподдерживаемая валюта');
+   let signed;
+   if(cols.income>=0&&cols.expense>=0){const a=Math.abs(statementAmount(get('income'))),b=Math.abs(statementAmount(get('expense')));if((a>0)===(b>0))throw Error('Проверь приход и расход');signed=a-b}
+   else{signed=statementAmount(get('amount'));const t=head(get('type'));if(t){if(['credit','income','зарахування','надходження','приход','доход','кредит'].includes(t))signed=Math.abs(signed);else if(['debit','expense','списання','витрати','расход','дебет'].includes(t))signed=-Math.abs(signed);else throw Error('Неизвестный тип операции')}}
+   if(!signed)throw Error('Нулевая сумма');
+   const title=get('title').replace(/UA(?:[\s-]*\d){27}/gi,'[счёт]').replace(/\d(?:[\s-]*\d){11,}/g,'[номер]').slice(0,200);
+   if(!title)throw Error('Нет описания');
+   return {id:uid(),title,date:d,amount:Math.abs(signed),currency:c,type:signed>0?'income':'expense',category:'Импорт банка',bankImport:true};
+  }catch(e){throw Error('Строка '+(start+i+1)+': '+e.message)}
+ });
+}
+export function newStatementRows(existing,incoming){
+ const key=t=>JSON.stringify([t.date,t.title.trim().toLowerCase(),Math.round(t.amount*100),t.currency,t.type]);
+ const counts=new Map();for(const t of existing){const k=key(t);counts.set(k,(counts.get(k)||0)+1)}
+ return incoming.filter(t=>{const k=key(t),n=counts.get(k)||0;if(!n)return true;counts.set(k,n-1);return false});
+}
+export function cloudFinanceSummary(s){
+ const months=[...new Set(s.transactions.map(t=>t.date.slice(0,7)))].sort().slice(-12);
+ return 'Агрегированные обороты (не банковский остаток), по исходным валютам:\n'+(months.map(m=>{const ts=monthly(s.transactions,m),t=totals(ts);return m+': '+CURRENCY.filter(c=>ts.some(x=>x.currency===c)).map(c=>c+' доход '+t[c].income.toFixed(2)+', расход '+t[c].expense.toFixed(2)).join('; ')}).join('\n')||'Нет операций.');
+}
+
+// Read the first ordinary XLSX sheet locally, with bounded decompression and no formula execution.
+export async function xlsxStatementText(buffer){
+ if(!(buffer instanceof ArrayBuffer)||buffer.byteLength>5e6||buffer.byteLength<22)throw Error('Неверный или слишком большой XLSX.');
+ const view=new DataView(buffer),bytes=new Uint8Array(buffer),decoder=new TextDecoder();
+ const u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true);
+ let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--)if(u32(i)===0x06054b50&&i+22+u16(i+20)===bytes.length){end=i;break}
+ if(end<0||u16(end+4)||u16(end+6)||u16(end+10)>200)throw Error('Неподдерживаемый XLSX.');
+ const entries=new Map();let p=u32(end+16);
+ for(let i=0;i<u16(end+10);i++){
+  if(p+46>end||u32(p)!==0x02014b50)throw Error('Повреждён XLSX.');
+  const n=u16(p+28),extra=u16(p+30),comment=u16(p+32);
+  if(p+46+n+extra+comment>end)throw Error('Повреждён XLSX.');
+  const name=decoder.decode(bytes.subarray(p+46,p+46+n));
+  entries.set(name,{flags:u16(p+8),method:u16(p+10),compressed:u32(p+20),size:u32(p+24),offset:u32(p+42)});
+  p+=46+n+extra+comment;
+ }
+ async function xml(name){
+  const e=entries.get(name);if(!e)return null;
+  if(e.flags&1||e.size>3e6||e.offset+30>bytes.length||u32(e.offset)!==0x04034b50)throw Error('Неподдерживаемый лист.');
+  const from=e.offset+30+u16(e.offset+26)+u16(e.offset+28);
+  if(from+e.compressed>bytes.length)throw Error('Повреждён XLSX.');
+  let data=bytes.subarray(from,from+e.compressed);
+  if(e.method===8){
+   if(typeof DecompressionStream==='undefined')throw Error('Нужен современный Android WebView для XLSX.');
+   const reader=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+   const chunks=[];let total=0;try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>3e6||total>e.size)throw Error('Лист слишком большой');chunks.push(value)}}finally{await reader.cancel().catch(()=>{})}
+   data=new Uint8Array(total);let at=0;for(const c of chunks){data.set(c,at);at+=c.length}
+  }else if(e.method!==0)throw Error('Неподдерживаемое сжатие XLSX.');
+  if(data.length!==e.size)throw Error('Повреждён XLSX.');
+  const content=decoder.decode(data);if(/<!DOCTYPE|<!ENTITY/i.test(content))throw Error('Небезопасный XLSX.');
+  const doc=new DOMParser().parseFromString(content,'application/xml');if(doc.getElementsByTagName('parsererror').length)throw Error('Повреждён XML.');return doc;
+ }
+ const list=(doc,name)=>Array.from(doc?.getElementsByTagNameNS('*',name)||[]);
+ const workbook=await xml('xl/workbook.xml');
+ if(list(workbook,'workbookPr').some(x=>['1','true'].includes(x.getAttribute('date1904'))))throw Error('Экспортируй XLSX с обычной системой дат или CSV.');
+ const sheet=await xml('xl/worksheets/sheet1.xml');if(!sheet)throw Error('Первый лист не найден.');
+ const shared=list(await xml('xl/sharedStrings.xml'),'si').map(x=>list(x,'t').map(t=>t.textContent).join(''));
+ let output=[],characters=0,dateCol=-1;
+ for(const row of list(sheet,'row')){
+  const cells=[];for(const cell of list(row,'c')){
+   const ref=cell.getAttribute('r')||'',letters=ref.match(/^[A-Z]{1,3}/)?.[0];if(!letters)continue;
+   let column=0;for(const ch of letters)column=column*26+ch.charCodeAt(0)-64;column--;
+   if(column>=100)throw Error('Слишком много столбцов.');
+   const type=cell.getAttribute('t'),value=list(cell,'v')[0]?.textContent||'';
+   let text=type==='s'?shared[Number(value)]??'':type==='inlineStr'?list(cell,'t').map(t=>t.textContent).join(''):value;
+   if(column===dateCol&&/^\d{5}(?:\.\d+)?$/.test(text)&&+text>=25569&&+text<=100000)text=new Date(Date.UTC(1899,11,30)+Math.floor(+text)*86400000).toISOString().slice(0,10);
+   cells[column]=text;
+  }
+  if(dateCol<0)dateCol=cells.findIndex(x=>typeof x==='string'&&aliases.date.includes(head(x)));
+  if(!cells.some(x=>x))continue;
+  const line=Array.from(cells,x=>'"'+String(x??'').replaceAll('"','""')+'"').join('\t');characters+=line.length;
+  if(characters>2e6||output.length>10020)throw Error('Таблица слишком большая.');output.push(line);
+ }
+ return output.join('\n');
+}

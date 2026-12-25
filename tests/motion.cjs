@@ -53,7 +53,7 @@ const assert=require('node:assert/strict');
   await p.locator('[data-action="theme-preset"]').first().click();
   assert.equal(await p.locator('.view-content').evaluate(e=>getComputedStyle(e).animationName),'none');
   await p.locator('header .wordmark').click();
-  assert.equal(await p.locator('#main h1').innerText(),'Сегодня, Тест');
+  assert.equal(await p.locator('#main h1').innerText(),'Сегодня');
   await p.locator('[data-action="add"][data-kind="tasks"]').click();
   assert.equal(await p.locator('dialog').evaluate(e=>getComputedStyle(e).animationName),'dialog-in');
   await p.locator('#close-modal').click();

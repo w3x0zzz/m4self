@@ -43,6 +43,8 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> picker;
     private String pendingExport;
     private boolean saving;
+    private volatile boolean ratesBusy;
+    private volatile String ratesBody="", ratesError="";
     private long backgroundAt;
     private boolean local(Uri u) {
         return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getUserInfo() == null &&
@@ -157,6 +159,35 @@ public final class MainActivity extends Activity {
                 if (enabled) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             });
+        }
+
+        @JavascriptInterface public void startRates() {
+            synchronized (MainActivity.this) {
+                if (ratesBusy) return;
+                ratesBusy=true; ratesBody=""; ratesError="";
+            }
+            new Thread(() -> {
+                java.net.HttpURLConnection c=null;
+                try {
+                    c=(java.net.HttpURLConnection)new java.net.URL("https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json").openConnection();
+                    c.setInstanceFollowRedirects(false); c.setConnectTimeout(8000); c.setReadTimeout(8000);
+                    c.setRequestProperty("Accept","application/json");
+                    if(c.getResponseCode()!=200) throw new java.io.IOException();
+                    try(InputStream in=c.getInputStream(); java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+                        byte[] b=new byte[4096]; int n;
+                        while((n=in.read(b))!=-1){if(out.size()+n>262144)throw new java.io.IOException();out.write(b,0,n);}
+                        ratesBody=new String(out.toByteArray(),StandardCharsets.UTF_8);
+                    }
+                }catch(Exception e){ratesError="Не удалось обновить курсы НБУ";}
+                finally{if(c!=null)c.disconnect();ratesBusy=false;}
+            },"m4self-rates").start();
+        }
+        @JavascriptInterface public String ratesStatus() {
+            try {return new org.json.JSONObject().put("busy",ratesBusy).put("body",ratesBody).put("error",ratesError).toString();}
+            catch(Exception e){return "{}";}
+        }
+        @JavascriptInterface public void openCloud() {
+            runOnUiThread(() -> external(Uri.parse("https://chatgpt.com/")));
         }
 
         @JavascriptInterface public String aiStatus() { return ai.state(); }
