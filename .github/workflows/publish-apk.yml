@@ -2,7 +2,7 @@ name: Publish signed Android APK
 on:
   push:
     paths:
-      - 'downloads/m4self-alpha-0.07.apk'
+      - 'downloads/m4self-alpha-0.08.apk'
       - '.github/workflows/publish-apk.yml'
   workflow_dispatch:
 permissions:
@@ -15,13 +15,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify the already signed APK
         run: |
-          echo 'f5f383691a2f98f705d6b799520c61266cb22c4dad6272476a9b9a58a2297342  downloads/m4self-alpha-0.07.apk' | sha256sum -c
+          echo 'e025065d26b3cbd82366674ef60998b5b139e7c704b4b18830a9dc800a418656  downloads/m4self-alpha-0.08.apk' | sha256sum -c
           TOOL="$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -1)"
-          "$TOOL" verify --verbose --print-certs downloads/m4self-alpha-0.07.apk
-      - name: Publish alpha 0.07
+          "$TOOL" verify --verbose --print-certs downloads/m4self-alpha-0.08.apk
+      - name: Publish alpha 0.08
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh release view alpha-0.07 >/dev/null 2>&1; then
-            gh release create alpha-0.07 downloads/m4self-alpha-0.07.apk --target "$GITHUB_SHA" --title "m4self alpha 0.07" --notes "One-tap installation of a verified AI model, existing model retained, improved conversation routing, clear AI labels, Manrope typography, compact chat. Internet permission is used only for explicit model downloads; inference and planner data stay on-device. Back up before updating. Same signing certificate as alpha 0.06." --prerelease
+          if ! gh release view alpha-0.08 >/dev/null 2>&1; then
+            gh release create alpha-0.08 downloads/m4self-alpha-0.08.apk --target "$GITHUB_SHA" --title "m4self alpha 0.08" --notes "Daily focus, interactive balance history, direct local summaries, optional reversible auto-save for scheduling commands. Back up before updating over alpha 0.07." --prerelease
           fi
