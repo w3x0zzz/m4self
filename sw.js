@@ -1,4 +1,4 @@
-const CACHE='m4self-alpha-0.08';
+const CACHE='m4self-alpha-0.08-r2';
 const FILES=['./','./index.html','./styles.css','./app.js','./core.js','./manifest.webmanifest','./icons/icon.svg','./fonts/Manrope.ttf'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('m4self-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

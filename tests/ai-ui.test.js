@@ -29,4 +29,5 @@ test('Qwen proposal requires opening and explicitly saving the draft',async()=>{
  await handlers.submit({preventDefault(){},target:{id:'edit-form',dataset:{kind:'tasks',id:''},values:{title:'Тест черновика',area:'study',priority:'normal',due:'',note:''}}});
  assert.equal(writes,1);
  assert.equal(JSON.parse(stored).tasks[0].title,'Тест черновика');
+ assert.doesNotMatch(get('#main').innerHTML,/data-action="ai-apply"/);
 });

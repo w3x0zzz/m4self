@@ -56,3 +56,5 @@ Active development: manual exchange rates and prices, in-app reminders only, no 
 ## Alpha 0.08
 
 The home focus card links to an upcoming event or a priority task. Finance and statistics show daily closing balances over 7, 30 or 90 days. Missing exchange rates are flagged. The assistant calculates task counts, daily plans and balances directly from local records. With optional auto-save enabled, up to eight explicit scheduling commands can be saved together. Duplicate batches are rejected. Session undo is available until records change. Generative model drafts and financial actions still require confirmation.
+
+Maintenance build (alpha 0.08, Android build 14): compact labels and empty states, collapsible export and learning controls, single-use confirmed AI drafts, form validation before persistence, and cached widget updates.

@@ -23,6 +23,7 @@ const assert=require('node:assert/strict');
   await p.locator('#edit-form button[type=submit]').click();
   await p.locator('dialog').waitFor({state:'hidden'});
   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('m4self-v1')).events.length),1);
+  assert.equal(await p.locator('[data-action="ai-apply"]').count(),0);
   await p.locator('.ai-extra summary').click();
   await p.locator('[data-action="auto-plan"]').check();
   await p.locator('#ai-form [name=question]').fill('Добавь сегодня: Чтение\nЗапланируй завтра в 16:00: Тренировка');
@@ -33,6 +34,15 @@ const assert=require('node:assert/strict');
   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('m4self-v1')).tasks.length),0);
   await p.locator('header .wordmark').click();
   assert.equal(await p.locator('.view-content').evaluate(e=>getComputedStyle(e).animationName),'view-in');
+  await p.setViewportSize({width:320,height:780});
+  for(const name of ['home','calendar','tasks','goals','finance','wishes','study','architecture','work','media','statistics','diary','assistant','settings','more']){
+   await p.evaluate(n=>location.hash=n,name);
+   await p.waitForTimeout(140);
+   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'horizontal overflow: '+name);
+   assert.equal(await p.evaluate(()=>{const ids=[...document.querySelectorAll('[id]')].map(e=>e.id);return new Set(ids).size===ids.length}),true,'duplicate IDs: '+name);
+  }
+  await p.setViewportSize({width:393,height:873});
+  await p.locator('header .wordmark').click();
   await p.locator('#mobile-nav [data-page="tasks"]').click();
   assert.equal(await p.locator('#main h1').innerText(),'Задачи');
   assert.equal(await p.locator('#mobile-nav').evaluate(e=>getComputedStyle(e).getPropertyValue('--nav-index').trim()),'2');
