@@ -74,3 +74,9 @@ Swipe navigation uses one transform update per animation frame, preserves the he
 
 ### Alpha 0.08 build 22
 Finance category analytics display a lightweight donut chart for the selected month, direction and display currency. The total is in the center; tap a category to inspect its amount and share. Small categories are grouped when necessary, and unavailable exchange rates are flagged. No external chart libraries or sample data are included.
+
+### Alpha 0.08 build 23
+- One 4-column × 2-row Android widget with translucent layered glass styling. Launcher sizing varies; real-time wallpaper blur is not supported.
+- Flexible daily plan suggests up to three priority tasks in available calendar gaps without saving or creating reminders. All-day events are shown separately.
+- Savings what-if forecast uses the item currency and a hypothetical monthly contribution. It does not predict future prices.
+- Portable backups use AES-256-GCM and PBKDF2-SHA256 (600,000 iterations), with random salt and IV. A separate password is required and cannot be recovered. Legacy unencrypted JSON backups remain importable with a warning.

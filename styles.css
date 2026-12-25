@@ -245,3 +245,5 @@ dialog[open]::backdrop{animation:backdrop-in 200ms ease both}
 .analytics-empty{text-align:center;padding:0 6px 5px}
 .analytics-missing{margin-top:10px}
 @media(min-width:780px){.ring-stage{padding-top:25px}.finance-ring{width:260px}}
+
+.plan-slot{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--border, #333);border-radius:16px;background:rgba(255,255,255,.035);overflow-wrap:anywhere}.plan-slot small{color:var(--muted,#aaa)}.forecast-result:not(:empty){font-size:1.35rem;font-weight:650;padding:12px 0;color:var(--accent)}

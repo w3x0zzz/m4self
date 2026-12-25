@@ -1,4 +1,4 @@
-import {xlsxStatementText,parseNbuRates,parseStatement,newStatementRows,cloudFinanceSummary,balanceSeries,dailyPlan,localSummary,safeBatch,planInsert,DEFAULT_ACCENT,validAccent,accentPalette,AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,categoryBreakdown,ringSegments,moneyText,safeUrl,report,calendarICS,makePin,verifyPin,createStorage,widgetSnapshot,buildAiPrompt,parseAiProposal,quickDraft,resolveAiMode,localAppGuide,weakAiReply,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
+import {smartDayPlan,savingsForecast,isEncryptedBackup,encryptBackup,decryptBackup,xlsxStatementText,parseNbuRates,parseStatement,newStatementRows,cloudFinanceSummary,balanceSeries,dailyPlan,localSummary,safeBatch,planInsert,DEFAULT_ACCENT,validAccent,accentPalette,AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,categoryBreakdown,ringSegments,moneyText,safeUrl,report,calendarICS,makePin,verifyPin,createStorage,widgetSnapshot,buildAiPrompt,parseAiProposal,quickDraft,resolveAiMode,localAppGuide,weakAiReply,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#modal');
 const storage=createStorage(localStorage,window.M4selfAndroid);
 const nativeVault=typeof window.M4selfAndroid?.vaultRead==='function';
@@ -6,6 +6,7 @@ let state, readError='', editable=true;
 try{state=load(storage)}catch(e){state=initial();readError='Не удалось прочитать сохранение. Импортируйте резервную копию. Старые данные не перезаписываются.';editable=false}
 if(nativeVault&&editable){try{storage.getItem('m4self-before-import-v1')}catch{readError='Не удалось перенести копию отката. Основное сохранение доступно; старая копия не удалена.';}}
 let page='home', taskFilter='open', areaFilter='all', financeMonth=dayKey().slice(0,7), selected=dayKey(), calendarMonth=selected.slice(0,7), installPrompt=null, toastTimer, locked=false;
+let pendingEncryptedBackup=null,backupBusy=false,backupEpoch=0;
 let renderedPage=null,hiddenSince=0,pinFailures=0,pinWaitUntil=0,pinBusy=false;
 const VIEWS=[
  ['home','Главная','home'],['calendar','Календарь','calendar'],['tasks','Задачи','check'],['goals','Цели','target'],['finance','Финансы','wallet'],['wishes','Покупки','bag'],['study','Учёба и НМТ','book'],['architecture','Архитектурный рисунок','pen'],['work','Работа и фриланс','briefcase'],['media','Медийка и стриминг','video'],['statistics','Статистика','chart'],['diary','Личный дневник','journal'],['assistant','Обзор и помощник','sparkles'],['profile','Профиль','person'],['settings','Настройки','settings']];
@@ -152,7 +153,7 @@ function renderHome(){
  const quick=(icon,title,sub,p)=>'<button class="home-shortcut" data-action="nav" data-page="'+p+'">'+ico(icon)+'<span class="grow">'+title+'</span><span class="shortcut-count">'+esc(sub)+'</span>'+ico('right')+'</button>';
  return '<div class="home-date">'+esc(dateLong())+'</div>'+heading('Сегодня','')+
  '<button class="balance-card metal" data-action="nav" data-page="finance" aria-label="Открыть финансы"><div class="row between"><small>'+(state.transactions.some(t=>t.bankImport)?'Чистый оборот':'Баланс')+' · '+esc(state.settings.currency)+'</small>'+ico('right')+'</div><div class="balance-value">'+esc(money(t.balance))+'</div>'+trend(true)+(t.missing.length?'<p class="note">Не учтены валюты: '+esc(t.missing.join(', '))+'</p>':'')+'</button>'+
- focusCard()+section('На сегодня',iconBtn('plus','add','data-kind="tasks"','Добавить задачу'))+
+ focusCard()+section('На сегодня',row(btn('План дня','smart-plan','','link-btn')+iconBtn('plus','add','data-kind="tasks"','Добавить задачу')))+
  (ev.length||upcoming.length?panel(ev.slice(0,4).map(eventRow).join('')+upcoming.slice(0,4).map(taskRow).join('')+((ev.length>4||upcoming.length>4)?linkPage('Все дела','calendar'):'')+'','today-list'):'<div class="today-empty"><span>Нет запланированных дел</span>'+linkPage('Календарь','calendar')+'</div>')+
  '<div class="home-shortcuts">'+quick('check','Задачи',opens.length,'tasks')+quick('target','Цели',count,'goals')+quick('bag','Покупки',state.wishes.length,'wishes')+'</div>';
 }
@@ -215,7 +216,7 @@ function wishCard(w){
  '<div class="grid section-margin"><div><small>Последняя цена</small><div class="finance-stat">'+(last?esc(money(last.price,w.currency)):'—')+'</div></div><div><small>Желаемая цена</small><div class="finance-stat">'+esc(money(w.target,w.currency))+'</div></div></div>'+
  pbar(wishProgress(w))+row('<small>Накоплено '+esc(money(w.saved,w.currency))+'</small>'+labelChip(wishProgress(w)+'%'),'between')+
  (h.length?'<details class="lesson section-margin"><summary>История цен · '+h.length+'</summary>'+h.slice().reverse().map(x=>row('<small>'+esc(ruDate(x.date))+'</small><strong>'+esc(money(x.price,w.currency))+'</strong>','between')).join('')+'</details>':'')+
- '<div class="section-margin">'+btn(ico('plus')+' Записать цену','price','data-id="'+esc(w.id)+'"','secondary wide')+'</div>');
+ '<div class="grid section-margin">'+btn('Записать цену','price','data-id="'+esc(w.id)+'"','secondary wide')+btn('Прогноз','wish-forecast','data-id="'+esc(w.id)+'"','secondary wide')+'</div>');
 }
 function renderWishes(){return heading('Покупки','',add('Покупку','wishes'))+'<div class="stack">'+(state.wishes.length?state.wishes.slice().sort((a,b)=>Number(b.priority==='high')-Number(a.priority==='high')).map(wishCard).join(''):panel(empty('bag','Нет покупок','')))+'</div>'}
 const AREACOPY={study:['Учёба и НМТ','Предметы, тесты и подготовка к поступлению.'],architecture:['Архитектурный рисунок','Практика, перспектива и задания по рисунку.'],work:['Работа и фриланс','Клиенты, проекты, заказы и навыки.'],media:['Медийка и стриминг','Публикации, идеи, эфиры и развитие каналов.']};
@@ -349,7 +350,7 @@ function renderSettings(){
  const s=state.settings;let prior=null;try{prior=recoveryState(storage)}catch{}
  return heading('Настройки','')+section('Автоматизация')+panel(autoSwitch())+section('Профиль')+panel('<div class="row between"><div><h3>'+esc(s.profile?.name||'Локальный профиль')+'</h3><small>'+esc(s.profile?AREAS[s.profile.focus]:'Не настроен')+'</small></div>'+btn('Открыть','nav','data-page="profile"','secondary small-btn')+'</div>')+section('Виджет')+panel('<label class="switch-row"><div><h3>Расписание на виджете</h3><p class="note">С PIN названия скрыты.</p></div><input type="checkbox" id="widget-details" '+(s.widgetDetails?'checked':'')+'></label>')+section('Внешний вид')+themeSettings(s)+section('Валюты')+ratePanel(s)+section('ИИ')+panel('<div class="row between"><div class="grow"><h3>Локальный ИИ</h3><small>'+(localReady()?'Готов · офлайн':aiNative()?'Qwen3 1.7B · 1,28 ГБ':'Доступен в Android APK')+'</small></div></div>'+(aiNative()?btn(localReady()?'Удалить ИИ':'Установить ИИ',localReady()?'ai-remove':'ai-download','','secondary wide section-margin')+'<div class="line"></div>':'')+btn('Экспорт отчёта','report-export','','secondary wide'))+
  section('Конфиденциальность')+panel('<p class="note">'+(nativeVault?'Данные зашифрованы на устройстве. Курсы загружаются из НБУ. ИИ работает на устройстве. Дневник не передаётся модели.':'Веб-версия: данные остаются в браузере, но не шифруются самим приложением.')+'</p><div class="line"></div><div class="switch-row"><div><h3>PIN-код</h3><p class="note">Блокировка входа и скрытие экрана в Android.</p></div>'+btn(s.pin?'Изменить':'Включить','pin','','secondary small-btn')+'</div>'+ (s.pin?'<div class="row wrap section-margin">'+btn('Заблокировать','lock','','secondary small-btn')+btn('Убрать PIN','pin-remove','','secondary small-btn')+'</div>':'')+'<div class="line"></div><label class="switch-row"><div><h3>Напоминания в приложении</h3><p class="note">Только при открытом приложении.</p></div><input type="checkbox" id="notify-switch" '+(s.notify?'checked':'')+'></label>')+
- section('Резервная копия')+panel('<p class="note">JSON содержит личные данные без шифрования. Храни копию приватно.</p><div class="stack section-margin">'+btn(ico('download')+' Скачать JSON','backup-export','','primary wide')+btn('Восстановить из JSON','backup-import','','secondary wide')+(prior?'<p class="note">Есть локальная копия до последнего импорта.</p>'+btn('Откатить последний импорт','backup-restore-previous','','secondary wide')+btn('Удалить копию до импорта','backup-discard-previous','','secondary wide'):'')+'<input id="import-file" type="file" accept=".json,application/json" hidden></div>')+
+ section('Резервная копия')+panel('<div class="stack">'+btn(ico('lock')+' Создать защищённую копию','backup-export','','primary wide')+btn('Восстановить копию','backup-import','','secondary wide')+(prior?'<p class="note">Есть локальная копия до последнего импорта.</p>'+btn('Откатить последний импорт','backup-restore-previous','','secondary wide')+btn('Удалить копию до импорта','backup-discard-previous','','secondary wide'):'')+'<input id="import-file" type="file" accept=".json,application/json" hidden></div>')+
  panel('<div class="row between"><small>m4self · alpha 0.08</small>'+(!nativeVault?btn('Установить','install','','secondary small-btn'):'')+'</div>','fold-panel');
 }
 const labels={tasks:'Задача',goals:'Цель',events:'Событие',transactions:'Операция',budgets:'Лимит',wishes:'Покупка',diary:'Запись'};
@@ -357,6 +358,20 @@ const textarea=(label,name,val='')=>'<label>'+esc(label)+'<textarea name="'+name
 const select=(label,name,options)=>'<label>'+esc(label)+'<select name="'+name+'">'+options+'</select></label>';
 const required='required maxlength="200"';
 const amount='required min="0" max="1000000000000" step="0.01"';
+function smartPlanDialog(){
+ const p=smartDayPlan(state),time=ms=>new Date(ms).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+ const items=[...p.schedule.map(x=>({...x,kind:'Событие'})),...p.suggestions.map(x=>({...x,kind:'Предложение'}))].sort((a,b)=>(a.start??Infinity)-(b.start??Infinity));
+ showModal('План дня','<p class="note">Ориентир, не обязательный график. Ничего не добавляется автоматически.</p><div class="stack section-margin">'+(items.length?items.map(x=>'<div class="plan-slot"><small>'+esc(x.start===null?'Без времени':time(x.start)+' – '+time(x.end))+' · '+x.kind+'</small><strong>'+esc(x.title)+'</strong></div>').join(''):'<p class="note">Пока нет дел на сегодня.</p>')+(p.allDay.length?'<div class="plan-slot"><small>Весь день · без привязки ко времени</small>'+p.allDay.map(x=>'<strong>'+esc(x.title)+'</strong>').join('')+'</div>':'')+btn('К задачам','smart-tasks','','secondary wide')+'</div>');
+}
+function forecastDialog(id){
+ const w=byId('wishes',id);if(!w)return;
+ showModal('Прогноз накоплений','<form id="forecast-form" data-id="'+esc(id)+'" class="form-grid"><h3>'+esc(w.title)+'</h3><div class="plan-slot"><small>Осталось накопить</small><strong>'+esc(money(Math.max(0,w.target-w.saved),w.currency))+'</strong></div>'+field('В месяц · '+w.currency,'monthly','','number','required min="0.01" step="0.01" inputmode="decimal"')+'<button class="primary wide" type="submit">Рассчитать</button><div id="forecast-result" role="status" class="forecast-result"></div><p class="note">Если откладывать эту сумму ежемесячно. Цена может измениться.</p></form>');
+}
+function backupDialog(){if(!editable){toast('Сначала восстанови данные');return}showModal('Защищённая копия','<form id="backup-encrypt-form" class="form-grid">'+field('Пароль','password','','password','required minlength="10" maxlength="128" autocomplete="new-password"')+field('Повтори пароль','confirm','','password','required minlength="10" maxlength="128" autocomplete="new-password"')+'<p class="note">Не менее 10 символов. Без пароля копию восстановить невозможно.</p><button class="primary wide" type="submit">Сохранить копию</button></form>')}
+function restoreBackup(next,legacy){
+ if(!confirm((legacy?'Старая копия не зашифрована. ':'')+'Восстановить данные? '+backupSummary(next)+'. Текущие данные будут заменены; если они читаются, сохранится локальная копия для отката.'))return;
+ state=importState(storage,next,editable?state:null);editable=true;readError='';dlg.close();newAiChat();if(state.settings.pin)lock();else{render();toast('Копия восстановлена')}
+}
 function showModal(title,body){if(locked)return;$('#modal-title').textContent=title;$('#modal-body').innerHTML=body;if(!dlg.open)dlg.showModal()}
 function formModal(title,fields,kind,id='',extra=''){draftMessage=null;showModal(title,'<form id="edit-form" data-kind="'+kind+'" data-id="'+esc(id)+'" class="form-grid">'+fields+extra+'<button class="primary wide" type="submit">Сохранить</button>'+(id&&labels[kind]?'<button type="button" class="danger wide" data-action="delete" data-kind="'+kind+'" data-id="'+esc(id)+'">Удалить</button>':'')+'</form>')}
 function openForm(kind,id='',d={}){
@@ -376,7 +391,7 @@ function openForm(kind,id='',d={}){
  }
  formModal((id?'Изменить: ':'Добавить: ')+labels[kind],f,kind,id);
 }
-function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+function download(name,data,type){if(typeof window.M4selfAndroid?.exportFile==='function'&&type==='application/json'){window.M4selfAndroid.exportFile(name,type,data);return}const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 let pendingBank=null,ratePending=false,rateAttempt='';
 function exchangeLink(){return '<a class="secondary wide exchange08" href="https://www.google.com/maps/search/?api=1&amp;query=currency%20exchange%20near%20me" rel="noopener noreferrer">Обменники рядом ↗</a><small>Геопозиция — в Google Maps.</small>'}
 function ratePanel(s){const rate=s.rateSource==='NBU'?'НБУ · '+s.rateDate:s.rateDate?'Ручной курс · '+s.rateDate:'Курс не получен';
@@ -408,7 +423,7 @@ function financeAiDialog(question='',finance=false){
  const prompt=question.trim()+(finance?'\n\n'+cloudFinanceSummary(state):'');
  showModal('Анализ расходов','<form id="finance-ai-form" class="form-grid"><p class="note">Анализ на устройстве. Для модели используется до 600 символов.</p><label><span class="sr-only">Сообщение</span><textarea name="prompt" rows="7" maxlength="600" required>'+esc(prompt.slice(0,600))+'</textarea></label><button class="primary wide" type="submit">Отправить</button></form>')
 }
-function lock(){queuedLocal=null;pendingBank=null;window.M4selfAndroid?.voiceCancel?.();locked=true;renderedPage=null;aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative())window.M4selfAndroid.aiClear();syncWidget();dlg.close();main.innerHTML='';$('.layout').hidden=true;$('#mobile-nav').hidden=true;$('#lock-screen').hidden=false;$('#unlock-form').reset();$('#unlock-error').textContent='';$('#unlock-form input').focus()}
+function lock(){backupEpoch++;pendingEncryptedBackup=null;queuedLocal=null;pendingBank=null;window.M4selfAndroid?.voiceCancel?.();locked=true;renderedPage=null;aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative())window.M4selfAndroid.aiClear();syncWidget();dlg.close();main.innerHTML='';$('.layout').hidden=true;$('#mobile-nav').hidden=true;$('#lock-screen').hidden=false;$('#unlock-form').reset();$('#unlock-error').textContent='';$('#unlock-form input').focus()}
 function unlock(){locked=false;$('.layout').hidden=false;$('#mobile-nav').hidden=false;$('#lock-screen').hidden=true;render();if(editable&&!state.settings.profile&&typeof dlg.showModal==='function')profileDialog(true)}
 function pinDialog(remove=false){formModal(remove?'Отключить PIN':'Настроить PIN',(state.settings.pin?field('Текущий PIN','old','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+(!remove?field('Новый PIN (4–8 цифр)','pin','','password','required inputmode="numeric" pattern="[0-9]{4,8}"')+field('Повторите PIN','repeat','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+'<p class="note">PIN блокирует интерфейс. Не заменяет пароль телефона.</p>',remove?'pin-remove':'pin')}
 async function editSubmit(form){
@@ -483,7 +498,10 @@ document.addEventListener('click',async e=>{
  case 'month':{const d=new Date(calendarMonth+'-01T12:00:00');d.setMonth(d.getMonth()+Number(dir));calendarMonth=dayKey(d).slice(0,7);selected=calendarMonth+'-01';render();break}
  case 'price':{const w=byId('wishes',id);if(w)formModal('Цена · '+w.currency,field('Цена','price','','number',amount)+field('Дата','date',today(),'date','required'),'price',id);break}
  case 'calendar-export':download('m4self-calendar.ics',calendarICS(state.events),'text/calendar;charset=utf-8');break;
- case 'backup-export':download('m4self-backup-'+today()+'.json',JSON.stringify(state,null,2),'application/json');break;
+ case 'smart-plan':smartPlanDialog();break;
+ case 'smart-tasks':dlg.close();nav('tasks');break;
+ case 'wish-forecast':forecastDialog(id);break;
+ case 'backup-export':backupDialog();break;
  case 'backup-import':$('#import-file').click();break;
  case 'backup-restore-previous':{const prior=recoveryState(storage);if(prior&&confirm('Вернуть данные до последнего импорта? Текущие записи будут заменены. '+backupSummary(prior))){state=restorePrevious(storage);editable=true;readError='';newAiChat();if(state.settings.pin)lock();else render();toast('Предыдущие данные восстановлены')}break}
  case 'backup-discard-previous':if(confirm('Удалить локальную копию до импорта? Текущие записи сохранятся.')){storage.removeItem('m4self-before-import-v1');render();toast('Копия удалена')}break;
@@ -496,6 +514,7 @@ document.addEventListener('click',async e=>{
  }
  }catch(err){console.error(err);toast('Не удалось выполнить действие')}
 });
+dlg.addEventListener('close',()=>{backupEpoch++;pendingEncryptedBackup=null});
 $('#close-modal').addEventListener('click',()=>dlg.close());
 document.addEventListener('input',e=>{if(locked||e.target.id!=='accent-color'||!validAccent(e.target.value))return;applyTheme(e.target.value);const label=$('#accent-hex');if(label)label.textContent=e.target.value.toUpperCase()});
 document.addEventListener('change',async e=>{
@@ -515,13 +534,15 @@ document.addEventListener('change',async e=>{
  if(el.id==='widget-details'){state.settings.widgetDetails=el.checked;commit()}
  if(el.id==='notify-switch'){state.settings.notify=el.checked;commit();if(el.checked)remind()}
  if(el.id==='import-file'&&el.files[0]){
-  try{const file=el.files[0];if(file.size>10000000)throw Error('Файл слишком большой');const next=validate(JSON.parse(await file.text()));if(confirm('Импортировать эту копию? '+backupSummary(next)+'. Текущие данные будут заменены; если они читаются, сохранится локальная копия для отката.')){state=importState(storage,next,editable?state:null);editable=true;readError='';newAiChat();if(state.settings.pin)lock();else{render();toast('Копия восстановлена')}}}catch(err){toast(err.message||'Не удалось импортировать файл')}finally{el.value=''}
+  try{const file=el.files[0],epoch=backupEpoch;if(file.size>14000000)throw Error('Файл слишком большой');const parsed=JSON.parse(await file.text());if(locked||epoch!==backupEpoch)return;if(isEncryptedBackup(parsed)){pendingEncryptedBackup=parsed;showModal('Пароль копии','<form id="backup-decrypt-form" class="form-grid">'+field('Пароль','password','','password','required maxlength="128" autocomplete="current-password"')+'<button class="primary wide" type="submit">Расшифровать</button></form>')}else{if(file.size>10000000)throw Error('Файл слишком большой');restoreBackup(validate(parsed),true)}}catch(err){toast(err.message||'Не удалось импортировать файл')}finally{el.value=''}
  }
 });
 document.addEventListener('submit',async e=>{
  const f=e.target;e.preventDefault();
  if(locked&&f.id!=='unlock-form')return;
  try{
+ if(f.id==='forecast-form'){const w=byId('wishes',f.dataset.id),amount=Number(new FormData(f).get('monthly'));if(!w)return;const v=savingsForecast(w,amount);const result=$('#forecast-result');if(!v){result.textContent='Укажи сумму больше нуля.';return}result.textContent=v.remaining===0?'Цель уже достигнута!':v.months===null?'При такой сумме потребуется больше 100 лет.':new Date(v.month+'-01T12:00:00').toLocaleDateString('ru-RU',{year:'numeric',month:'long'})+' · '+v.months+' мес.';return}
+ if(f.id==='backup-encrypt-form'||f.id==='backup-decrypt-form'){if(backupBusy)return;const epoch=backupEpoch,d=new FormData(f),password=String(d.get('password')||''),record=pendingEncryptedBackup,button=f.querySelector('button[type=submit]');if(f.id==='backup-encrypt-form'&&password!==d.get('confirm')){toast('Пароли не совпадают');return}backupBusy=true;button.disabled=true;try{const next=f.id==='backup-encrypt-form'?await encryptBackup(state,password):await decryptBackup(record,password);if(locked||epoch!==backupEpoch||!dlg.open||$('#'+f.id)!==f)return;if(f.id==='backup-encrypt-form'){dlg.close();download('m4self-backup-'+today()+'.encrypted.json',JSON.stringify(next),'application/json')}else restoreBackup(next,false)}catch(err){if(!locked&&epoch===backupEpoch)toast(err.message||'Не удалось обработать копию')}finally{backupBusy=false;button.disabled=false}return}
  if(f.id==='profile-form'){
   if(locked)return;const d=new FormData(f),focus=String(d.get('focus')||'personal'),style=String(d.get('style')||'brief'),currency=String(d.get('currency')||'UAH');
   const first=!state.settings.profile;

@@ -1,12 +1,12 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root" android:layout_width="match_parent"
     android:layout_height="match_parent" android:orientation="vertical"
-    android:background="@drawable/widget_background" android:padding="13dp">
+    android:background="@drawable/widget_background" android:padding="8dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical">
         <TextClock android:id="@+id/widget_clock" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:format12Hour="HH:mm" android:format24Hour="HH:mm"
-            android:textSize="33sp" android:textColor="#FAFAFC" android:fontFamily="sans-serif-light"
+            android:textSize="27sp" android:textColor="#FAFAFC" android:fontFamily="sans-serif-light"
             android:includeFontPadding="false" android:maxLines="1"/>
         <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:layout_marginStart="11dp" android:orientation="vertical">
@@ -18,27 +18,27 @@
         </LinearLayout>
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:layout_marginTop="8dp" android:background="@drawable/widget_card" android:padding="10dp"
+        android:layout_marginTop="5dp" android:background="@drawable/widget_card" android:padding="5dp"
         android:orientation="horizontal" android:gravity="center_vertical">
         <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:orientation="vertical">
             <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="Расписание" android:textColor="#C5AEFF" android:textSize="10sp" android:maxLines="1"/>
             <TextView android:id="@+id/widget_main" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="Открой m4self" android:textColor="#FAFAFC" android:textSize="15sp" android:textStyle="bold"
+                android:text="Открой m4self" android:textColor="#FAFAFC" android:textSize="14sp" android:textStyle="bold"
                 android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"/>
             <TextView android:id="@+id/widget_time" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="" android:textColor="#BFC0C9" android:textSize="10sp" android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:layout_marginStart="12dp" android:orientation="vertical">
             <TextView android:id="@+id/widget_tasks" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="—" android:textColor="#FAFAFC" android:textStyle="bold" android:textSize="20sp" android:includeFontPadding="false"/>
+                android:text="—" android:textColor="#FAFAFC" android:textStyle="bold" android:textSize="18sp" android:includeFontPadding="false"/>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="задач" android:textColor="#BFC0C9" android:textSize="10sp"/>
         </LinearLayout>
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
-        android:layout_marginTop="7dp" android:gravity="center_vertical">
+        android:layout_marginTop="5dp" android:gravity="center_vertical">
         <TextView android:id="@+id/widget_next" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:text="Далее —" android:textSize="10sp" android:textColor="#BFC0C9" android:maxLines="1" android:ellipsize="end"/>
         <TextView android:id="@+id/widget_goals" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"

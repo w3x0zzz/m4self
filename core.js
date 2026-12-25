@@ -124,6 +124,32 @@ export async function verifyPin(pin,record){
  let diff=0;for(let i=0;i<expected.length;i++)diff|=actual.charCodeAt(i)^expected.charCodeAt(i);
  return diff===0;
 }
+// Portable authenticated backups: password-derived key, random salt and IV.
+const BACKUP_FORMAT='m4self-encrypted-backup',BACKUP_ITERATIONS=600000,BACKUP_LIMIT=10000000;
+const backupAAD=new TextEncoder().encode(BACKUP_FORMAT+':1:PBKDF2-SHA256:AES-256-GCM');
+function backupB64(bytes){let chunks=[];for(let i=0;i<bytes.length;i+=16384)chunks.push(String.fromCharCode(...bytes.subarray(i,i+16384)));return btoa(chunks.join(''))}
+function backupUnb64(value,limit){if(typeof value!=='string'||value.length>Math.ceil(limit/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error('Повреждённая резервная копия.');return Uint8Array.from(atob(value),c=>c.charCodeAt(0))}
+async function backupKey(password,salt){
+ const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:BACKUP_ITERATIONS},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+export function isEncryptedBackup(x){return x?.format===BACKUP_FORMAT}
+export async function encryptBackup(state,password){
+ if(typeof password!=='string'||password.length<10||password.length>128)throw Error('Пароль: от 10 до 128 символов.');
+ const bytes=new TextEncoder().encode(JSON.stringify(validate(state)));if(bytes.length>BACKUP_LIMIT)throw Error('Резервная копия слишком большая.');
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await backupKey(password,salt);
+ const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:backupAAD,tagLength:128},key,bytes);
+ return {format:BACKUP_FORMAT,version:1,kdf:'PBKDF2-SHA256',iterations:BACKUP_ITERATIONS,cipher:'AES-256-GCM',salt:backupB64(salt),iv:backupB64(iv),ciphertext:backupB64(new Uint8Array(encrypted))};
+}
+export async function decryptBackup(record,password){
+ if(!isEncryptedBackup(record)||record.version!==1||record.kdf!=='PBKDF2-SHA256'||record.iterations!==BACKUP_ITERATIONS||record.cipher!=='AES-256-GCM'||typeof password!=='string'||password.length>128)throw Error('Неподдерживаемая резервная копия.');
+ try{
+  const salt=backupUnb64(record.salt,16),iv=backupUnb64(record.iv,12),data=backupUnb64(record.ciphertext,BACKUP_LIMIT+16);
+  if(salt.length!==16||iv.length!==12||data.length<16||data.length>BACKUP_LIMIT+16)throw Error();
+  const key=await backupKey(password,salt),plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:backupAAD,tagLength:128},key,data);
+  return validate(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plain)));
+ }catch{throw Error('Неверный пароль или повреждённая копия.')}
+}
 // The APK exclusively uses the synchronous device vault. Legacy records migrate once,
 // and are deleted only after an exact native read-back. Web builds remain browser-local.
 export function createStorage(legacy,bridge){
@@ -308,6 +334,37 @@ export function dailyPlan(s,now=new Date()){
  const events=s.events.filter(e=>e.date===date&&(!e.time||e.time>=clock)).sort((a,b)=>(a.time||'24').localeCompare(b.time||'24'));
  const tasks=s.tasks.filter(t=>!t.done&&(!t.due||t.due<=date)).sort((a,b)=>Number(b.priority==='high')-Number(a.priority==='high')||(a.due||'z').localeCompare(b.due||'z'));
  return {events,tasks};
+}
+// Suggestions only: fit up to three priority tasks into real calendar gaps.
+export function smartDayPlan(s,now=new Date()){
+ const today=dayKey(now),end=new Date(now);end.setHours(21,0,0,0);
+ const start=Math.ceil(now.getTime()/900000)*900000,limit=end.getTime();
+ const schedule=s.events.flatMap(e=>{
+  if(!e.time||!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.time))return [];
+  const begin=new Date(e.date+'T'+e.time+':00').getTime(),finish=begin+Math.max(1,Math.min(1440,e.duration||60))*60000;
+  return Number.isFinite(begin)&&finish>now.getTime()&&begin<new Date(today+'T23:59:59').getTime()?[{id:e.id,title:e.title,start:begin,end:finish,time:e.time}]:[];
+ }).sort((a,b)=>a.start-b.start);
+ const allDay=s.events.filter(e=>e.date===today&&!e.time);
+ const tasks=s.tasks.filter(t=>!t.done&&(!t.due||t.due<=today)).sort((a,b)=>Number(b.priority==='high')-Number(a.priority==='high')||(a.due||'z').localeCompare(b.due||'z')).slice(0,3);
+ const suggestions=[];let cursor=start;
+ for(const task of tasks){
+  let placed=false;
+  for(let i=0;i<=schedule.length;i++){
+   const event=schedule[i];if(event&&event.end<=cursor)continue;
+   if(cursor+1800000<=Math.min(limit,event?.start??limit)){suggestions.push({id:task.id,title:task.title,start:cursor,end:cursor+1800000});cursor+=2700000;placed=true;break}
+   if(event)cursor=Math.max(cursor,Math.ceil(event.end/900000)*900000+900000);
+  }
+  if(!placed)suggestions.push({id:task.id,title:task.title,start:null,end:null});
+ }
+ return {schedule,allDay,suggestions};
+}
+export function savingsForecast(w,monthlyAmount,now=new Date()){
+ const remaining=Math.max(0,w.target-w.saved);
+ if(!Number.isFinite(remaining)||!Number.isFinite(monthlyAmount)||monthlyAmount<=0)return null;
+ const months=Math.ceil(remaining/monthlyAmount);
+ if(!Number.isSafeInteger(months)||months>1200)return {remaining,months:null,month:null};
+ const end=new Date(now.getFullYear(),now.getMonth()+months,1,12);
+ return {remaining,months,month:dayKey(end).slice(0,7)};
 }
 export function localSummary(s,question,now=new Date()){
  const q=question.trim().toLowerCase().replace(/[?!.]+$/,'');
