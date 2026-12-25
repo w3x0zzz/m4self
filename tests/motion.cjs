@@ -74,6 +74,22 @@ const assert=require('node:assert/strict');
   await p.locator('#unlock-form input').fill('123456');
   await p.locator('#unlock-form button').click();
   await p.locator('#lock-screen').waitFor({state:'hidden'});
+  // Simulate the native cloud bridge; verify in-app rendering, not external navigation.
+  const cloudPage=await browser.newPage({viewport:{width:393,height:873},isMobile:true,hasTouch:true});
+  await cloudPage.addInitScript(()=>{
+   let result={ready:true,busy:false,requestId:0,answer:'',message:''};
+   window.M4selfAndroid={aiStatus:()=>JSON.stringify({available:true,ready:false,busy:false}),aiClear:()=>{},cloudStatus:()=>JSON.stringify(result),cloudAsk:(raw)=>{window.sentCloud=JSON.parse(raw);result={ready:true,busy:false,requestId:1,answer:'Закон Ома: напряжение равно току, умноженному на сопротивление.',message:''};return 1},cloudCancel:()=>{}};
+  });
+  await cloudPage.goto(process.env.APP_URL||'http://127.0.0.1:8765/');
+  await cloudPage.locator('#profile-form [name=name]').fill('Private Test Name');
+  await cloudPage.locator('#profile-form button[type=submit]').click();
+  await cloudPage.locator('dialog').waitFor({state:'hidden'});
+  await cloudPage.locator('#ai-form [name=question]').fill('Объясни закон Ома простыми словами');
+  await cloudPage.locator('#ai-send').click();
+  await cloudPage.getByText('Закон Ома: напряжение равно току, умноженному на сопротивление.',{exact:true}).waitFor();
+  assert.doesNotMatch(JSON.stringify(await cloudPage.evaluate(()=>window.sentCloud)),/Private Test Name/);
+  assert.match(cloudPage.url(),/#assistant$/);
+  await cloudPage.close();
   console.log('PASS: Chrome mobile page motion, selection indicator, logo, saves, dialogs, reduced motion, PIN verification, local onboarding and confirmed event draft');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)});

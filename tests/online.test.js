@@ -19,3 +19,8 @@ test('cloud finance uses aggregate amounts only, with no names or diary',()=>{
  const s=initial();s.settings.profile={name:'private-name'};s.diary=[{text:'private-diary'}];s.transactions=parseStatement('date,description,amount\n2026-12-25,private-merchant 1234567890123456,-50');
  assert.ok(s.transactions[0].title.includes('[номер]'));const report=cloudFinanceSummary(s);assert.match(report,/50\.00/);assert.doesNotMatch(report,/private|1234567890123456/);
 });
+test('cloud prompt contains only explicit cloud chat turns, no local data',async()=>{
+ const {buildCloudMessages}=await import('../core.js');
+ const m=buildCloudMessages('Объясни формулу',[{role:'user',text:'private-name',local:true},{role:'assistant',text:'private-finance'},{role:'assistant',text:'previous cloud answer',cloudContext:true},{role:'user',text:'private-bank-summary',cloudContext:false}],'chat');
+ assert.equal(m.at(-1).content,'Объясни формулу');assert.match(JSON.stringify(m),/previous cloud answer/);assert.doesNotMatch(JSON.stringify(m),/private-/);
+});

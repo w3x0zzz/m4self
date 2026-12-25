@@ -13,7 +13,7 @@ import org.json.JSONObject;
 final class LocalVault {
     private static final String KEY = "m4self.local.aes.v1";
     private static final String DATA = "m4self-v1", RECOVERY = "m4self-before-import-v1";
-    static final String WIDGET = "m4self-widget-v1";
+    static final String WIDGET = "m4self-widget-v1", CLOUD = "m4self-cloud-key-v1";
     private static final Object LOCK=new Object();
     private static final java.util.Set<String> UNSAVED=new java.util.HashSet<>();
     private static final int MAX_CHARS = 16000000;
@@ -22,13 +22,13 @@ final class LocalVault {
         encrypted = context.getSharedPreferences("m4self_vault_v1", Context.MODE_PRIVATE);
     }
     static boolean plannerSlot(String slot) { return DATA.equals(slot) || RECOVERY.equals(slot); }
-    private static boolean allowed(String slot) { return plannerSlot(slot)||WIDGET.equals(slot); }
+    private static boolean allowed(String slot) { return plannerSlot(slot)||WIDGET.equals(slot)||CLOUD.equals(slot); }
     private SecretKey key(boolean create) throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
         java.security.Key existing = store.getKey(KEY, null);
         if (existing instanceof SecretKey) return (SecretKey) existing;
-        if (!create || encrypted.contains(DATA) || encrypted.contains(RECOVERY) || encrypted.contains(WIDGET))
+        if (!create || encrypted.contains(DATA) || encrypted.contains(RECOVERY) || encrypted.contains(WIDGET) || encrypted.contains(CLOUD))
             throw new java.security.GeneralSecurityException("Vault key unavailable");
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         generator.init(new KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)

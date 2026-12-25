@@ -284,7 +284,7 @@ export function localSummary(s,question,now=new Date()){
  const q=question.trim().toLowerCase().replace(/[?!.]+$/,'');
  if(/^(?:покажи |какой у меня |мой )?(?:баланс|сколько у меня денег|сколько денег у меня)$/.test(q)){
   const t=totalConverted(s.transactions,s.settings.currency,s.settings.rates);
-  return s.transactions.length?'Баланс — '+moneyText(t.balance,s.settings.currency)+(t.missing.length?' · без '+t.missing.join(', '):''):'Пока нет операций. Добавь доход в «Финансах».';
+  return s.transactions.length?(s.transactions.some(x=>x.bankImport)?'Чистый оборот, не остаток счёта — ':'Баланс — ')+moneyText(t.balance,s.settings.currency)+(t.missing.length?' · без '+t.missing.join(', '):''):'Пока нет операций. Добавь доход в «Финансах».';
  }
  if(/^сколько (?:у меня )?(?:открытых |осталось )?задач/.test(q)&&!/(сегодня|завтра|вчера|недел|месяц|выполн)/.test(q))return 'Открытых задач — '+s.tasks.filter(t=>!t.done).length+'. Всего — '+s.tasks.length+'.';
  if(/^(?:составь |покажи |мой )?(?:план на (?:день|сегодня)|что (?:у меня |мне )?(?:на сегодня|сегодня|сегодня делать)|с чего начать)$/.test(q)){
@@ -456,4 +456,16 @@ export async function xlsxStatementText(buffer){
   if(characters>2e6||output.length>10020)throw Error('Таблица слишком большая.');output.push(line);
  }
  return output.join('\n');
+}
+
+// Cloud context is separate from local planner context. Only explicitly cloud-sent
+// chat turns are remembered; no planner records, diary, profile or imported statement.
+export function buildCloudMessages(question,history=[],mode='chat'){
+ const q=String(question||'').trim().slice(0,10000);if(!q)throw Error('Введите вопрос');
+ const actual=resolveAiMode(q,mode,[]);
+ const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
+ const spec=Object.hasOwn(ACTION_FORMATS,actual)?' Если явно просят добавить запись, выведи одну отдельную строку ACTION_JSON: '+ACTION_FORMATS[actual]+'. Сегодня '+dayKey()+', завтра '+dayKey(tomorrow)+'. Не выдумывай обязательные поля.':'';
+ const system='Ты ИИ-помощник личного планировщика m4self. Отвечай по-русски, на ты, конкретно и кратко. Не повторяй дату или приветствие. Помогай с планами, учебой, бюджетом и задачами; не утверждай, что изменил приложение или получил банковские данные. Не запрашивай пароли, данные карт или документы. Учитывай, что пользователь может быть младше 18 лет; давай безопасные, возрастные рекомендации. Не принимай решения за пользователя.'+spec;
+ const safe=history.filter(m=>m?.cloudContext===true&&['user','assistant'].includes(m.role)&&typeof m.text==='string').slice(-6).map(m=>({role:m.role,content:m.text.slice(0,1000)}));
+ return [{role:'system',content:system},...safe,{role:'user',content:q}];
 }

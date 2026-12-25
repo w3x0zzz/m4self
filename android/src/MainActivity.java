@@ -39,6 +39,7 @@ public final class MainActivity extends Activity {
     private WebView web;
     private AiEngine ai;
     private LocalVault vault;
+    private CloudEngine cloud;
     private VoiceInput voice;
     private ValueCallback<Uri[]> picker;
     private String pendingExport;
@@ -83,6 +84,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         ai = new AiEngine(this);
         vault = new LocalVault(this);
+        cloud = new CloudEngine(vault);
         voice = new VoiceInput(this);
         // Until the trusted local UI has loaded its privacy preference, hide window snapshots.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -186,8 +188,29 @@ public final class MainActivity extends Activity {
             try {return new org.json.JSONObject().put("busy",ratesBusy).put("body",ratesBody).put("error",ratesError).toString();}
             catch(Exception e){return "{}";}
         }
-        @JavascriptInterface public void openCloud() {
-            runOnUiThread(() -> external(Uri.parse("https://chatgpt.com/")));
+        @JavascriptInterface public String cloudStatus(){return cloud.state();}
+        @JavascriptInterface public long cloudAsk(String messages){return cloud.ask(messages);}
+        @JavascriptInterface public void cloudCancel(){cloud.cancel();}
+        @JavascriptInterface public void cloudSettings(){
+            runOnUiThread(() -> {
+                android.widget.EditText field=new android.widget.EditText(MainActivity.this);
+                field.setSingleLine(true);field.setHint("tf_sk_…");
+                field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+                final AlertDialog dialog=new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("Облачный ИИ")
+                    .setMessage("TryFlama: бесплатный ключ с ai.tryflama.com/token. Вопросы отправляются в этот сервис. Не вводи банковские пароли, номера карт или личные записи. Разрешение родителя, если требуется.")
+                    .setView(field)
+                    .setNegativeButton("Отмена",null)
+                    .setNeutralButton("Отключить",(d,w)->{if(!cloud.removeKey())Toast.makeText(MainActivity.this,"Не удалось удалить ключ",Toast.LENGTH_SHORT).show();})
+                    .setPositiveButton("Подключить",null).create();
+                dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(x->{
+                    if(cloud.setKey(field.getText().toString().trim())){field.setText("");dialog.dismiss();Toast.makeText(MainActivity.this,"Ключ сохранён",Toast.LENGTH_SHORT).show();}
+                    else field.setError("Проверь ключ или хранилище");
+                }));
+                dialog.show();
+            });
         }
 
         @JavascriptInterface public String aiStatus() { return ai.state(); }
@@ -269,7 +292,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override protected void onStop(){if(voice!=null)voice.cancel();super.onStop();}
-    @Override protected void onDestroy(){if(voice!=null)voice.cancel();super.onDestroy();}
+    @Override protected void onDestroy(){if(cloud!=null)cloud.cancel();if(voice!=null)voice.cancel();super.onDestroy();}
     @Override protected void onPause() {
         backgroundAt=android.os.SystemClock.elapsedRealtime();
         super.onPause();

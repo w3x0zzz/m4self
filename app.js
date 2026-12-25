@@ -1,4 +1,4 @@
-import {xlsxStatementText,parseNbuRates,parseStatement,newStatementRows,cloudFinanceSummary,balanceSeries,dailyPlan,localSummary,safeBatch,planInsert,DEFAULT_ACCENT,validAccent,accentPalette,AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,makePin,verifyPin,createStorage,widgetSnapshot,buildAiPrompt,parseAiProposal,quickDraft,resolveAiMode,localAppGuide,weakAiReply,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
+import {buildCloudMessages,xlsxStatementText,parseNbuRates,parseStatement,newStatementRows,cloudFinanceSummary,balanceSeries,dailyPlan,localSummary,safeBatch,planInsert,DEFAULT_ACCENT,validAccent,accentPalette,AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,makePin,verifyPin,createStorage,widgetSnapshot,buildAiPrompt,parseAiProposal,quickDraft,resolveAiMode,localAppGuide,weakAiReply,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#modal');
 const storage=createStorage(localStorage,window.M4selfAndroid);
 const nativeVault=typeof window.M4selfAndroid?.vaultRead==='function';
@@ -74,7 +74,7 @@ function trend(compact=false){
  const plot='<svg class="trendplot" viewBox="0 0 320 84" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="tint" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".35"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path d="'+path+' L314 84 L6 84 Z" fill="url(#tint)"/><path d="'+path+'" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" fill="none"/><circle cx="'+x+'" cy="'+y+'" r="4" fill="currentColor" stroke="#151419" stroke-width="2"/></svg>';
  const diff=(change>0?'+':'')+money(change);
  if(compact)return '<div class="mini-line">'+plot+'<small>7 дней · '+esc(diff)+'</small></div>';
- return section('Динамика баланса')+panel(row('<div><small>'+esc(ruDate(points[idx].date))+'</small><h2>'+esc(money(points[idx].value))+'</h2></div><div class="period">'+[7,30,90].map(d=>'<button data-action="span" data-value="'+d+'" aria-pressed="'+(d===n)+'">'+d+'д</button>').join('')+'</div>','between')+
+ return section(state.transactions.some(t=>t.bankImport)?'Динамика оборота':'Динамика баланса')+panel(row('<div><small>'+esc(ruDate(points[idx].date))+'</small><h2>'+esc(money(points[idx].value))+'</h2></div><div class="period">'+[7,30,90].map(d=>'<button data-action="span" data-value="'+d+'" aria-pressed="'+(d===n)+'">'+d+'д</button>').join('')+'</div>','between')+
  '<div class="plot-wrap">'+plot+'<input type="range" min="0" max="'+(n-1)+'" value="'+idx+'" id="trend-day" aria-label="День графика"></div>'+row('<small>Изменение за '+n+' дн.</small><strong>'+esc(diff)+'</strong>','between')+(missing.length?'<small>Без курса · '+esc(missing.join(', '))+'</small>':''));
 }
 function focusCard(){
@@ -136,7 +136,7 @@ function renderFinance(){
  return heading('Финансы','',add('Операцию','transactions'))+
  '<label>Валюта отображения<select id="currency-switch">'+curOpts(base)+'</select></label><div class="section-margin">'+panel('<small>'+(state.transactions.some(t=>t.bankImport)?'Чистый оборот · ':'Общий баланс · ')+esc(base)+'</small><div class="big">'+esc(money(t.balance))+'</div>'+ (t.missing.length?'<p class="warnbox">Не учтены: '+esc(t.missing.join(', '))+'. Укажи курсы.</p>':'')+ (has?'<div class="line"></div>'+CURRENCY.filter(c=>state.transactions.some(x=>x.currency===c)).map(c=>row('<small>'+c+'</small><strong>'+esc(money(raw[c].balance,c))+'</strong>','between')).join(''):'')+ (has?'<button class="link-btn" data-action="nav" data-page="settings">Настройки курсов</button>':''),'hero')+'</div>'+
  trend()+section('За месяц')+'<label>Месяц<input type="month" id="finance-month" value="'+esc(financeMonth)+'"></label><div class="grid section-margin">'+stat('Доходы',money(summary.income),'wallet')+stat('Расходы',money(summary.expense),'chart')+'</div>'+
- panel('<div class="row between"><div><h3>Выписка банка</h3><small>CSV / XLSX</small></div>'+btn('Импорт','bank-import','','secondary small-btn')+'</div><div class="line"></div>'+exchangeLink()+(state.transactions.some(t=>t.bankImport)?'<p class="note section-margin">Импорт отражает оборот за период, не остаток счёта.</p>':'')+btn('Анализ расходов в ChatGPT','bank-cloud','','secondary wide section-margin'))+section('Операции',add('Добавить','transactions'))+panel(mt.length?mt.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(transactionRow).join(''):empty('wallet','Нет операций',''))+
+ panel('<div class="row between"><div><h3>Выписка банка</h3><small>CSV / XLSX</small></div>'+btn('Импорт','bank-import','','secondary small-btn')+'</div><div class="line"></div>'+exchangeLink()+(state.transactions.some(t=>t.bankImport)?'<p class="note section-margin">Импорт отражает оборот за период, не остаток счёта.</p>':'')+btn('Анализ расходов в ИИ','bank-cloud','','secondary wide section-margin'))+section('Операции',add('Добавить','transactions'))+panel(mt.length?mt.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(transactionRow).join(''):empty('wallet','Нет операций',''))+
  section('Месячный бюджет',add('Лимит','budgets','data-month="'+financeMonth+'"'))+(state.budgets.filter(x=>x.month===financeMonth).length?'<div class="stack">'+state.budgets.filter(x=>x.month===financeMonth).map(budgetCard).join('')+'</div>':panel(empty('target','Нет лимитов','')))+
  section('Категории расходов')+panel(cats.length?cats.map(([n,v])=>'<div class="bar-row">'+row('<small>'+esc(n)+'</small><small>'+esc(money(v))+'</small>','between')+pbar(summary.expense?100*v/summary.expense:0)+'</div>').join(''):empty('chart','Нет расходов',''))+
  panel('<details class="fold08"><summary>Финансовая грамотность</summary><div class="stack section-margin">'+LESSONS.map(([id,n,t])=>'<details class="lesson"><summary>'+esc(n)+'</summary><p>'+esc(t)+'</p><label class="row"><input type="checkbox" data-action="lesson" data-id="'+id+'" '+(state.lessons.includes(id)?'checked':'')+'> Прочитано</label></details>').join('')+'</div></details>','fold-panel');
@@ -173,32 +173,50 @@ function voiceNative(){return typeof window.M4selfAndroid?.voiceStatus==='functi
 function readVoice(){try{return JSON.parse(window.M4selfAndroid.voiceStatus())}catch{return {available:false}}}
 function aiNative(){return typeof window.M4selfAndroid?.aiStatus==='function'}
 function readAi(){try{return JSON.parse(window.M4selfAndroid.aiStatus())}catch{return {available:false}}}
+function cloudNative(){return typeof window.M4selfAndroid?.cloudStatus==='function'}
+function readCloud(){try{return JSON.parse(window.M4selfAndroid.cloudStatus())}catch{return {ready:false,busy:false}}}
 function collectAi(s){
- if(!aiPending||Number(s.requestId)!==aiPending.id||s.busy)return;
+ if(!aiPending||aiPending.cloud||Number(s.requestId)!==aiPending.id||s.busy)return;
  const raw=s.answer||'',proposal=parseAiProposal(raw,aiPending.mode);
  const weak=!proposal&&!!raw&&!/^(Ошибка|Не удалось|Остановлено)/.test(raw)&&weakAiReply(raw,aiPending.question);
  const answer=weak?'Модель не смогла ответить по существу. Попробуй уточнить запрос или подключить более мощный ИИ.':displayAiAnswer(raw,aiPending.question)||s.message||(proposal?'Подготовил черновик.':'Не удалось сформировать ответ. Попробуй переформулировать вопрос.');
  const fallback=!weak&&!proposal&&['task','goal'].includes(aiPending.mode)&&raw&&!raw.startsWith('Ошибка')&&!raw.startsWith('Не удалось')&&!raw.startsWith('Остановлено')?{kind:aiPending.mode==='task'?'tasks':'goals',draft:{title:'',due:'',note:answer.slice(0,1000),...(aiPending.mode==='task'?{area:'personal',priority:'normal'}:{steps:[]})},manual:true}:null;
  aiChat.push({role:'assistant',text:answer,proposal:proposal||fallback,guide:weak});aiChat=aiChat.slice(-16);aiPending=null;
 }
+function collectCloud(s){
+ if(!aiPending?.cloud||s.busy||Number(s.requestId)!==aiPending.id)return;
+ const raw=s.answer||'',proposal=parseAiProposal(raw,aiPending.mode);
+ const answer=raw?displayAiAnswer(raw,aiPending.question)||'Черновик готов.':s.message||'Нет ответа. Попробуй ещё раз.';
+ aiChat.push({role:'assistant',text:answer,proposal,cloudContext:!!raw&&!aiPending.privateTurn});
+ aiChat=aiChat.slice(-16);aiPending=null;
+}
+function startCloud(question,privateTurn=false,display=question){
+ const c=readCloud();if(!c.ready||c.busy||aiPending){toast('Подключи облачный ИИ или дождись ответа.');return false}
+ const actual=privateTurn?'chat':resolveAiMode(question,aiMode,aiChat);
+ const messages=buildCloudMessages(question,privateTurn?[]:aiChat,actual);
+ const request=Number(window.M4selfAndroid.cloudAsk(JSON.stringify(messages)));
+ if(request<=0){toast('Не удалось отправить запрос');return false}
+ aiChat.push({role:'user',text:display,cloudContext:!privateTurn});aiChat=aiChat.slice(-15);
+ aiPending={id:request,cloud:true,privateTurn,mode:actual,question:display};return true;
+}
 function chatMarkup(s){
  const bubbles=aiChat.map((m,i)=>'<div class="ai-bubble '+(m.role==='user'?'ai-user':'ai-bot')+'"><small>'+('user'===m.role?'Ты':m.local?'Быстрая команда':m.guide?'m4self · подсказка':'ИИ')+'</small><div class="ai-text">'+esc(m.text)+'</div>'+
  (m.undo?'<button class="link-btn" data-action="undo-batch" data-id="'+i+'">Отменить добавление</button>':'')+
  (m.batch?'<button class="secondary wide" data-action="save-batch" data-id="'+i+'">Добавить все</button>':'')+
  (m.proposal?'<div class="ai-draft"><strong>'+esc(m.proposal.draft.title||'Создать черновик из ответа')+'</strong><p class="note">'+esc(DRAFT_NAMES[m.proposal.kind]||'Черновик')+(m.proposal.kind==='events'?' · '+esc(m.proposal.draft.date)+' '+esc(m.proposal.draft.time):'')+'</p><button class="secondary wide" data-action="ai-apply" data-id="'+i+'">Проверить и добавить</button></div>':'')+'</div>').join('');
- const pending=aiPending?'<div class="ai-bubble ai-bot"><small>ИИ · '+(s.answer?'отвечает':'думает')+'</small><div class="ai-text">'+esc(displayAiAnswer(s.answer,aiPending.question)||s.message||'Загружаю модель…')+'</div></div>':'';
+ const pending=aiPending?'<div class="ai-bubble ai-bot"><small>ИИ · '+(s.answer?'отвечает':'думает')+'</small><div class="ai-text">'+esc(displayAiAnswer(s.answer,aiPending.question)||s.message||'Ожидаю ответ…')+'</div></div>':'';
  return bubbles+pending||'<p class="note">Начни разговор или выбери команду.</p>';
 }
 function aiPanel(){
- const native=aiNative(), s=native?readAi():{available:false,ready:false,busy:false};if(native)collectAi(s);aiLastMarkup=chatMarkup(s);
+ const native=aiNative(), s=native?readAi():{available:false,ready:false,busy:false},c=readCloud();if(native)collectAi(s);collectCloud(c);aiLastMarkup=chatMarkup(aiPending?.cloud?c:s);
  const v=voiceNative()?readVoice():{available:false};
  const mic='<button id="voice-button" type="button" class="secondary" data-action="voice-start" '+(!v.available?'disabled':'')+' aria-label="Голосовой ввод"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></svg>Голос</button>';
  return panel('<div class="row between"><div><h3>Личный помощник</h3></div><button class="secondary small-btn" data-action="ai-new">Новый чат</button></div>'+
- '<div class="cloud08 section-margin"><div><h3>Облачный ИИ</h3><small>Откроется ChatGPT · без загрузки модели</small></div>'+btn('Открыть','cloud','','secondary small-btn')+'</div>'+
+ '<div class="cloud08 section-margin"><div><h3>Облачный ИИ</h3><small id="cloud-state">'+(c.ready?'Подключён · ответы здесь':cloudNative()?'Подключи бесплатный ключ':'Подключение в Android APK')+'</small></div>'+btn(c.ready?'Настроить':'Подключить','cloud','id="cloud-connect"','secondary small-btn')+'</div>'+
  (native?'<details class="fold08 section-margin"><summary>Локальный ИИ</summary><div id="ai-status" class="note section-margin" role="status">'+esc(s.ready?'Готов к работе':'Модель не установлена')+'</div><div id="ai-setup" '+(s.ready?'hidden':'')+' class="stack section-margin"><button id="ai-install" class="secondary wide" data-action="ai-download" data-value="large">Модель · 1,28 ГБ</button><button class="secondary wide" data-action="ai-download" data-value="small">Компактная · 397 МБ</button></div><div id="ai-options" '+(!s.ready?'hidden':'')+' class="stack section-margin"><button class="secondary wide" data-action="ai-remove">Удалить модель</button></div></details>':'')+
  '<div class="ai-short08">'+['План на день','Сколько у меня задач?','Баланс'].map(q=>btn(q,'summary','data-value="'+q+'"','chip')).join('')+'</div>'+
  '<div id="ai-chat" class="ai-chat section-margin" role="log">'+aiLastMarkup+'</div>'+
- '<form id="ai-form" class="form-grid section-margin"><details class="ai-extra"><summary>Дополнительно</summary><label>Режим<select name="mode" id="ai-mode">'+opt([['auto','Автоматически'],['chat','Диалог'],['event','Событие'],['task','Задача'],['goal','Цель'],['transaction','Финансовая операция'],['wish','Покупка']],aiMode)+'</select></label>'+autoSwitch()+'<label class="switch-row"><div><b>Данные m4self</b><p class="note">Без дневника.</p></div><input name="useContext" id="ai-context" type="checkbox" '+(aiContext?'checked':'')+'></label></details><label class="ai-message-label"><span class="sr-only">Сообщение</span><textarea name="question" maxlength="600" rows="2" placeholder="Напиши что нужно…" required></textarea></label><div class="ai-composer">'+mic+'<button id="ai-send" type="submit" class="primary" '+(s.busy?'disabled':'')+'>Отправить</button></div><div id="voice-status" class="note" role="status">'+(v.available?'Проверь распознанный текст.':'')+'</div><button id="ai-stop" type="button" class="secondary wide" data-action="ai-stop" '+(!s.busy?'hidden':'')+'>Остановить</button></form>');
+ '<form id="ai-form" class="form-grid section-margin"><details class="ai-extra"><summary>Дополнительно</summary><label>Режим<select name="mode" id="ai-mode">'+opt([['auto','Автоматически'],['chat','Диалог'],['event','Событие'],['task','Задача'],['goal','Цель'],['transaction','Финансовая операция'],['wish','Покупка']],aiMode)+'</select></label>'+autoSwitch()+'<label class="switch-row"><div><b>Данные m4self</b><p class="note">Без дневника.</p></div><input name="useContext" id="ai-context" type="checkbox" '+(aiContext?'checked':'')+'></label></details><label class="ai-message-label"><span class="sr-only">Сообщение</span><textarea name="question" maxlength="600" rows="2" placeholder="Напиши что нужно…" required></textarea></label><div class="ai-composer">'+mic+'<button id="ai-send" type="submit" class="primary" '+(s.busy||c.busy?'disabled':'')+'>Отправить</button></div><div id="voice-status" class="note" role="status">'+(v.available?'Проверь распознанный текст.':'')+'</div><button id="ai-stop" type="button" class="secondary wide" data-action="ai-stop" '+( !s.busy&&!c.busy?'hidden':'')+'>Остановить</button></form>');
 }
 function refreshVoice(){
  if(!voiceNative()||page!=='assistant'||locked)return;
@@ -211,18 +229,18 @@ function refreshVoice(){
 }
 function refreshAi(){
  if(locked||page!=='assistant')return;refreshVoice();if(!aiNative())return;const el=$('#ai-status');if(!el)return;
- const s=readAi(),wasPending=!!aiPending;collectAi(s);
+ const s=readAi(),c=readCloud(),wasPending=!!aiPending;collectAi(s);collectCloud(c);const status=$('#cloud-state');if(status)status.textContent=c.ready?'Подключён · ответы здесь':'Подключи бесплатный ключ';const connect=$('#cloud-connect');if(connect){connect.textContent=c.ready?'Настроить':'Подключить';connect.disabled=!!aiPending}
  const setup=$('#ai-setup');if(setup)setup.hidden=!!s.ready;
  const options=$('#ai-options');if(options)options.hidden=!s.ready;
  const install=$('#ai-install');if(install)install.disabled=!!s.busy;
  const modelState=$('#ai-model-state');if(modelState)modelState.textContent=s.ready?'Офлайн':'Локально';
  const statusText=(!s.available?'Движок недоступен на этом устройстве. ':s.ready?'Готов к работе':'Модель не установлена')+(s.message?' · '+s.message:'');if(el.textContent!==statusText)el.textContent=statusText;
- const chat=$('#ai-chat'),markup=chatMarkup(s);
+ const chat=$('#ai-chat'),markup=chatMarkup(aiPending?.cloud?c:s);
  if(chat&&markup!==aiLastMarkup){const follow=wasPending||!!aiPending||chat.scrollHeight-chat.scrollTop-chat.clientHeight<80;chat.innerHTML=markup;aiLastMarkup=markup;if(follow)chat.scrollTop=chat.scrollHeight;}
- const send=$('#ai-send');if(send)send.disabled=Boolean(s.busy);
- const stop=$('#ai-stop');if(stop)stop.hidden=!s.busy;
+ const send=$('#ai-send');if(send)send.disabled=Boolean(s.busy||c.busy);
+ const stop=$('#ai-stop');if(stop)stop.hidden=!s.busy&&!c.busy;
 }
-function newAiChat(){window.M4selfAndroid?.voiceCancel?.();aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative()){if(readAi().operation!=='download')window.M4selfAndroid.aiClear();refreshAi()}else render()}
+function newAiChat(){window.M4selfAndroid?.cloudCancel?.();window.M4selfAndroid?.voiceCancel?.();aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative()){if(readAi().operation!=='download')window.M4selfAndroid.aiClear();refreshAi()}else render()}
 function renderAssistant(){return heading('ИИ','')+aiPanel()+panel('<details class="fold08"><summary>Экспорт отчёта <small>Без дневника по умолчанию</small></summary><div class="stack section-margin">'+btn(ico('download')+' Скачать отчёт','report-export','','secondary wide')+btn('Копировать отчёт','report-copy','','secondary wide')+'</div></details>','fold-panel')}
 if(aiNative())setInterval(refreshAi,800);
 function renderMore(){return heading('Разделы','')+'<div class="menu-grid">'+VIEWS.filter(x=>!['home','calendar','tasks','finance'].includes(x[0])).map(([k,t,i])=>'<button class="menu-item" data-action="nav" data-page="'+k+'">'+ico(i)+'<span class="grow">'+esc(t)+'</span>'+ico('right')+'</button>').join('')+'</div>'}
@@ -235,7 +253,7 @@ function profileDialog(first=false){
 function renderSettings(){
  const s=state.settings;let prior=null;try{prior=recoveryState(storage)}catch{}
  return heading('Настройки','')+section('Автоматизация')+panel(autoSwitch())+section('Профиль')+panel('<div class="row between"><div><h3>'+esc(s.profile?.name||'Локальный профиль')+'</h3><small>'+esc(s.profile?AREAS[s.profile.focus]:'Не настроен')+'</small></div>'+btn('Изменить','profile','','secondary small-btn')+'</div>')+section('Виджет')+panel('<label class="switch-row"><div><h3>Расписание на виджете</h3><p class="note">С PIN названия скрыты.</p></div><input type="checkbox" id="widget-details" '+(s.widgetDetails?'checked':'')+'></label>')+section('Внешний вид')+themeSettings(s)+section('Валюты')+ratePanel(s)+
- section('Конфиденциальность')+panel('<p class="note">'+(nativeVault?'Данные зашифрованы на устройстве. Курсы загружаются из НБУ. В ChatGPT передаются только данные, которые ты сам вставишь.':'Веб-версия: данные остаются в браузере, но не шифруются самим приложением.')+'</p><div class="line"></div><div class="switch-row"><div><h3>PIN-код</h3><p class="note">Блокировка входа и скрытие экрана в Android.</p></div>'+btn(s.pin?'Изменить':'Включить','pin','','secondary small-btn')+'</div>'+ (s.pin?'<div class="row wrap section-margin">'+btn('Заблокировать','lock','','secondary small-btn')+btn('Убрать PIN','pin-remove','','secondary small-btn')+'</div>':'')+'<div class="line"></div><label class="switch-row"><div><h3>Напоминания в приложении</h3><p class="note">Только при открытом приложении.</p></div><input type="checkbox" id="notify-switch" '+(s.notify?'checked':'')+'></label>')+
+ section('Конфиденциальность')+panel('<p class="note">'+(nativeVault?'Данные зашифрованы на устройстве. Курсы загружаются из НБУ. Внешнему ИИ передаются вопросы и явно подтверждённая сводка.':'Веб-версия: данные остаются в браузере, но не шифруются самим приложением.')+'</p><div class="line"></div><div class="switch-row"><div><h3>PIN-код</h3><p class="note">Блокировка входа и скрытие экрана в Android.</p></div>'+btn(s.pin?'Изменить':'Включить','pin','','secondary small-btn')+'</div>'+ (s.pin?'<div class="row wrap section-margin">'+btn('Заблокировать','lock','','secondary small-btn')+btn('Убрать PIN','pin-remove','','secondary small-btn')+'</div>':'')+'<div class="line"></div><label class="switch-row"><div><h3>Напоминания в приложении</h3><p class="note">Только при открытом приложении.</p></div><input type="checkbox" id="notify-switch" '+(s.notify?'checked':'')+'></label>')+
  section('Резервная копия')+panel('<p class="note">JSON содержит личные данные без шифрования. Храни копию приватно.</p><div class="stack section-margin">'+btn(ico('download')+' Скачать JSON','backup-export','','primary wide')+btn('Восстановить из JSON','backup-import','','secondary wide')+(prior?'<p class="note">Есть локальная копия до последнего импорта.</p>'+btn('Откатить последний импорт','backup-restore-previous','','secondary wide')+btn('Удалить копию до импорта','backup-discard-previous','','secondary wide'):'')+'<input id="import-file" type="file" accept=".json,application/json" hidden></div>')+
  panel('<div class="row between"><small>m4self · alpha 0.08</small>'+(!nativeVault?btn('Установить','install','','secondary small-btn'):'')+'</div>','fold-panel');
 }
@@ -291,11 +309,19 @@ async function previewBank(f){
  if(locked||!dlg.open)return;const parsed=parseStatement(raw,String(d.get('currency'))),fresh=newStatementRows(state.transactions,parsed);pendingBank=fresh;
  const t=totals(fresh);showModal('Проверь выписку','<p class="note">Новых: '+fresh.length+' · Повторов: '+(parsed.length-fresh.length)+'. Плюс — приход, минус — расход. Остаток банка не импортируется.</p>'+CURRENCY.filter(c=>fresh.some(x=>x.currency===c)).map(c=>'<div class="row between section-margin"><strong>'+c+'</strong><span>+'+esc(money(t[c].income,c))+' / −'+esc(money(t[c].expense,c))+'</span></div>').join('')+'<div class="line"></div>'+fresh.slice(0,8).map(x=>'<div class="row between section-margin"><div><small>'+esc(x.date)+'</small><div>'+esc(x.title)+'</div></div><strong>'+esc((x.type==='expense'?'−':'+')+money(x.amount,x.currency))+'</strong></div>').join('')+(fresh.length>8?'<small>Показаны первые 8 операций.</small>':'')+(fresh.length?btn('Импортировать · '+fresh.length,'bank-confirm','','primary wide section-margin'):'<p class="note">Нет новых операций.</p>')+btn('Назад','bank-import','','secondary wide section-margin'))
 }
-function cloudDialog(question,finance=false){
- const prompt=(question.trim()||'Помоги мне спланировать дела.')+(finance?'\n\n'+cloudFinanceSummary(state):'');
- showModal('ChatGPT','<form id="cloud-form" class="form-grid"><p class="note">Проверь текст. Он будет скопирован, затем откроется ChatGPT. Вставь и отправь его сам. Дневник, выписка и данные карты не добавляются.</p><label>Сообщение<textarea name="prompt" rows="7" required>'+esc(prompt)+'</textarea></label>'+(!finance?btn('Добавить сводку финансов','bank-cloud','type="button"','secondary wide'):'')+'<button class="primary wide" type="submit">Копировать и открыть ↗</button></form>')
+function cloudDialog(question='',finance=false){
+ const c=readCloud();
+ if(!c.ready){
+  showModal('Подключение ИИ','<p class="note">TryFlama · бесплатный ключ. Ответы появятся в m4self, без локальной модели. Вопросы обрабатывает внешний сервис; не отправляй личные данные.</p><div class="stack section-margin"><a class="secondary wide exchange08" href="https://ai.tryflama.com/token" rel="noopener noreferrer">Получить ключ ↗</a>'+btn('Ввести ключ','cloud-key','','primary wide')+'<a class="link-btn" href="https://ai.tryflama.com/legal/terms-and-conditions-en.pdf">Условия и конфиденциальность ↗</a></div>');
+  return;
+ }
+ if(!finance&&!question.trim()){
+  showModal('Облачный ИИ','<p class="note">Подключён TryFlama. Текущий чат отправляется для контекста. Дневник, профиль и операции остаются на устройстве.</p>'+btn('Изменить или удалить ключ','cloud-key','','secondary wide section-margin'));return;
+ }
+ const prompt=question.trim()+(finance?'\n\n'+cloudFinanceSummary(state):'');
+ showModal('Отправить в ИИ','<form id="cloud-form" class="form-grid"><p class="note">Текст будет отправлен в TryFlama. Проверь его; банковские реквизиты и дневник не включены.</p><label>Сообщение<textarea name="prompt" rows="7" maxlength="10000" required>'+esc(prompt)+'</textarea></label><button class="primary wide" type="submit">Отправить в чат</button></form>')
 }
-function lock(){pendingBank=null;window.M4selfAndroid?.voiceCancel?.();locked=true;renderedPage=null;aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative())window.M4selfAndroid.aiClear();syncWidget();dlg.close();main.innerHTML='';$('.layout').hidden=true;$('#mobile-nav').hidden=true;$('#lock-screen').hidden=false;$('#unlock-form').reset();$('#unlock-error').textContent='';$('#unlock-form input').focus()}
+function lock(){window.M4selfAndroid?.cloudCancel?.();pendingBank=null;window.M4selfAndroid?.voiceCancel?.();locked=true;renderedPage=null;aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative())window.M4selfAndroid.aiClear();syncWidget();dlg.close();main.innerHTML='';$('.layout').hidden=true;$('#mobile-nav').hidden=true;$('#lock-screen').hidden=false;$('#unlock-form').reset();$('#unlock-error').textContent='';$('#unlock-form input').focus()}
 function unlock(){locked=false;$('.layout').hidden=false;$('#mobile-nav').hidden=false;$('#lock-screen').hidden=true;render();if(editable&&!state.settings.profile&&typeof dlg.showModal==='function')profileDialog(true)}
 function pinDialog(remove=false){formModal(remove?'Отключить PIN':'Настроить PIN',(state.settings.pin?field('Текущий PIN','old','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+(!remove?field('Новый PIN (4–8 цифр)','pin','','password','required inputmode="numeric" pattern="[0-9]{4,8}"')+field('Повторите PIN','repeat','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+'<p class="note">PIN блокирует интерфейс. Не заменяет пароль телефона.</p>',remove?'pin-remove':'pin')}
 async function editSubmit(form){
@@ -348,13 +374,14 @@ document.addEventListener('click',async e=>{
  case 'rates-refresh':await refreshRates(true);break;
  case 'bank-import':bankDialog();break;
  case 'bank-cloud':cloudDialog('Проанализируй мои доходы и расходы по месяцам. Предложи разумные способы планирования бюджета.',true);break;
- case 'cloud':cloudDialog($('#ai-form [name=question]')?.value||'');break;
+ case 'cloud':cloudDialog();break;
+ case 'cloud-key':if(cloudNative()&&!aiPending){dlg.close();window.M4selfAndroid.cloudSettings();}else toast('Открой Android APK');break;
  case 'bank-confirm':if(pendingBank&&pendingBank.length){const prior=state;const fresh=newStatementRows(state.transactions,pendingBank);state={...state,transactions:[...state.transactions,...fresh]};try{validate(state);if(!persist()){state=prior;break}}catch(e){state=prior;throw e}pendingBank=null;dlg.close();render();toast('Добавлено: '+fresh.length)}break;
  case 'ai-new':newAiChat();break;
  case 'ai-apply':{const m=aiChat[Number(id)],proposal=m?.proposal;if(proposal){openForm(proposal.kind,'',{draft:proposal.draft});draftMessage=m}break}
  case 'ai-download':if(aiNative()&&!readAi().busy&&confirm('Скачать '+(value==='large'?'1,28 ГБ':'397 МБ')+' через интернет? После этого ИИ работает офлайн.')){window.M4selfAndroid.aiDownload(value);refreshAi()}break;
  case 'ai-import':if(aiNative()&&!readAi().busy)window.M4selfAndroid.aiImport();break;
- case 'ai-stop':if(aiNative())window.M4selfAndroid.aiStop();break;
+ case 'ai-stop':if(aiPending?.cloud){window.M4selfAndroid.cloudCancel();aiPending=null;aiChat.push({role:'assistant',text:'Остановлено.'});refreshAi()}else if(aiNative())window.M4selfAndroid.aiStop();break;
  case 'ai-remove':if(aiNative()&&!readAi().busy&&confirm('Удалить локальный ИИ? Данные планировщика сохранятся.')){window.M4selfAndroid.aiRemove();newAiChat()}break;
  case 'nav':nav(b.dataset.page);break;
  case 'theme-preset':if(validAccent(value)){state.settings.accent=value;commit()}break;
@@ -419,7 +446,7 @@ document.addEventListener('submit',async e=>{
   const d=new FormData(f),question=String(d.get('question')||'').trim().slice(0,600);if(!question)return;
   aiContext=d.has('useContext');aiMode=String(d.get('mode')||'auto');
   const s=aiNative()?readAi():{ready:false,busy:false};
-  if(s.busy)return;
+  if(s.busy||readCloud().busy||aiPending)return;
   const summary=aiContext&&['auto','chat'].includes(aiMode)?localSummary(state,question):null;
   if(summary){localReply(f,question,{text:summary,local:true});return}
   const batch=aiMode==='auto'?safeBatch(question):null;
@@ -430,6 +457,7 @@ document.addEventListener('submit',async e=>{
   if(command){aiChat.push({role:'user',text:question},{role:'assistant',text:'Черновик готов.',proposal:command,local:true});aiChat=aiChat.slice(-16);f.querySelector('[name=question]').value='';if(aiNative())refreshAi();else render();return;}
   const guide= ['auto','chat'].includes(aiMode)?localAppGuide(question):null;
   if(guide){aiChat.push({role:'user',text:question},{role:'assistant',text:guide,guide:true});aiChat=aiChat.slice(-16);f.querySelector('[name=question]').value='';if(aiNative())refreshAi();else render();return;}
+  if(readCloud().ready){if(startCloud(question)){f.querySelector('[name=question]').value='';refreshAi()}return;}
   if(!s.ready||!s.available){cloudDialog(question);return;}
   const actual=resolveAiMode(question,aiMode,aiChat);
   const prompt=buildAiPrompt(state,question,aiContext,aiChat,actual),request=Number(window.M4selfAndroid.aiAsk(prompt));
@@ -439,7 +467,7 @@ document.addEventListener('submit',async e=>{
  if(f.id==='edit-form')await editSubmit(f);
  if(f.id==='rates-form'){const d=new FormData(f);state.settings.rates={UAH:1,USD:d.get('USD')?Number(d.get('USD')):null,EUR:d.get('EUR')?Number(d.get('EUR')):null};state.settings.rateDate=(state.settings.rates.USD||state.settings.rates.EUR)?today():'';state.settings.rateSource='manual';commit()}
  if(f.id==='bank-form'){await previewBank(f);return}
- if(f.id==='cloud-form'){const d=new FormData(f),prompt=String(d.get('prompt')||'').trim();if(!prompt)return;if(window.M4selfAndroid?.openCloud){window.M4selfAndroid.copyText(prompt);window.M4selfAndroid.openCloud()}else{try{await navigator.clipboard.writeText(prompt)}catch{toast('Не удалось скопировать. Скопируй текст вручную.');return}window.location.assign('https://chatgpt.com/')}dlg.close();return}
+ if(f.id==='cloud-form'){const d=new FormData(f),prompt=String(d.get('prompt')||'').trim();if(!prompt)return;if(startCloud(prompt,true,'Анализ сводки')){dlg.close();nav('assistant');refreshAi()}return}
  if(f.id==='report-form'){download('m4self-report-'+today()+'.txt',report(state,new FormData(f).has('withDiary')),'text/plain;charset=utf-8');dlg.close()}
  if(f.id==='unlock-form'){
   if(pinBusy)return;
