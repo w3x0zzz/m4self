@@ -247,14 +247,14 @@ function collectAi(s){
  if(!aiPending||Number(s.requestId)!==aiPending.id||s.busy)return;
  const raw=s.answer||'',proposal=parseAiProposal(raw,aiPending.mode);
  const weak=!proposal&&!!raw&&!/^(Ошибка|Не удалось|Остановлено)/.test(raw)&&weakAiReply(raw,aiPending.question);
- const answer=weak?'Модель не смогла ответить по существу. Попробуй уточнить запрос.':displayAiAnswer(raw,aiPending.question)||s.message||(proposal?'Подготовил черновик.':'Не удалось сформировать ответ. Попробуй переформулировать вопрос.');
+ const answer=weak?(localAppGuide(aiPending.question)||'Не совсем понял. Уточни, пожалуйста, что именно тебе нужно.'):displayAiAnswer(raw,aiPending.question)||s.message||(proposal?'Подготовил черновик.':'Не удалось сформировать ответ. Попробуй переформулировать вопрос.');
  const fallback=!weak&&!proposal&&['task','goal'].includes(aiPending.mode)&&raw&&!raw.startsWith('Ошибка')&&!raw.startsWith('Не удалось')&&!raw.startsWith('Остановлено')?{kind:aiPending.mode==='task'?'tasks':'goals',draft:{title:'',due:'',note:answer.slice(0,1000),...(aiPending.mode==='task'?{area:'personal',priority:'normal'}:{steps:[]})},manual:true}:null;
- aiChat.push({role:'assistant',text:answer,proposal:proposal||fallback,guide:weak});aiChat=aiChat.slice(-16);aiPending=null;
+ aiChat.push({role:'assistant',text:answer,proposal:proposal||fallback,guide:weak,privateTurn:aiPending.privateTurn});aiChat=aiChat.slice(-16);aiPending=null;
 }
 function queueLocal(question,privateTurn=false,display=question){
  if(!aiNative()||!readAi().available){toast('ИИ доступен в Android APK.');return false}
  if(queuedLocal||aiPending||readAi().busy)return false;
- aiChat.push({role:'user',text:display});
+ aiChat.push({role:'user',text:display,privateTurn});
  aiChat=aiChat.slice(-15);
  queuedLocal={question,privateTurn,display,started:false};
  advanceLocal(readAi());return true;
@@ -270,7 +270,7 @@ function advanceLocal(a){
  const prompt=buildAiPrompt(state,q.question,!q.privateTurn,history,actual);
  const request=Number(window.M4selfAndroid.aiAsk(prompt));
  if(request<=0){aiChat.push({role:'assistant',text:'Не удалось запустить ИИ. Попробуй снова.'});return}
- aiPending={id:request,mode:actual,question:q.display};
+ aiPending={id:request,mode:actual,question:q.display,privateTurn:q.privateTurn};
 }
 
 function chatMarkup(s){

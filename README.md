@@ -80,3 +80,6 @@ Finance category analytics display a lightweight donut chart for the selected mo
 - Flexible daily plan suggests up to three priority tasks in available calendar gaps without saving or creating reminders. All-day events are shown separately.
 - Savings what-if forecast uses the item currency and a hypothetical monthly contribution. It does not predict future prices.
 - Portable backups use AES-256-GCM and PBKDF2-SHA256 (600,000 iterations), with random salt and IV. A separate password is required and cannot be recovered. Legacy unencrypted JSON backups remain importable with a warning.
+
+### Alpha 0.08 build 24
+The assistant uses an explicit m4self feature map, current bounded planner facts (including upcoming events), and recent conversation turns, including factual local replies. Common app questions are answered by a built-in factual guide instead of relying on model recall. Private finance-analysis turns are not carried into later prompts; diary, PIN, and avatars are excluded. The Qwen3 1.7B weights remain unchanged; sampling is less random. This is prompt and routing tuning, not model retraining.

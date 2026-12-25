@@ -21,3 +21,23 @@ test('auto action routing uses one schema and retains clean role-separated histo
  assert.match(prompt,/"type":"event"/);
  assert.doesNotMatch(prompt,/"type":"task"/);
 });
+
+test('reported informal app question uses factual guide instead of generic definition',()=>{
+ const q='Ку, расскажи про приложение это';
+ assert.match(localAppGuide(q),/m4self.*планировщик/);
+ assert.match(localAppGuide(q),/календарь/);
+ assert.equal(localAppGuide('Расскажи, как учить математику'),null);
+ assert.equal(resolveAiMode('Как добавить задачу?'),'chat');
+ assert.ok(weakAiReply('Приложение это — это программа.',q));
+});
+test('planner context includes upcoming events, real local replies and never private analysis or diary',()=>{
+ const s=initial();
+ s.events=[{title:'Synthetic scheduled drawing',date:'2099-12-25',time:'13:00'}];
+ s.diary=[{title:'DIARY_SECRET',text:'PRIVATE_BODY'}];
+ const h=[{role:'user',text:'SECRET_ANALYSIS',privateTurn:true},{role:'assistant',text:'SECRET_RESPONSE',privateTurn:true},{role:'user',text:'Кто ты?'},{role:'assistant',text:'Помощник m4self, LOCAL_CONTEXT',local:true}];
+ const prompt=buildAiPrompt(s,'А что ещё умеешь?',true,h,'auto');
+ assert.match(prompt,/m4self — личный планировщик/);
+ assert.match(prompt,/Synthetic scheduled drawing/);
+ assert.match(prompt,/LOCAL_CONTEXT/);
+ assert.doesNotMatch(prompt,/SECRET_ANALYSIS|SECRET_RESPONSE|DIARY_SECRET|PRIVATE_BODY|ACTION_JSON/);
+});

@@ -207,6 +207,7 @@ const ACTION_FORMATS={
 export function resolveAiMode(question,mode='auto',history=[]){
  if(mode!=='auto')return mode;
  const q=String(question).toLowerCase();
+ if(/^(?:а )?(?:как|где|можно ли|почему|зачем|что будет если)(?:\s|[?!]|$)/u.test(q))return 'chat';
  if(!/\b(?:add|create|schedule)\b|добав|запиш|запланир|постав|созда|внес|запомни|отметь|потратил|заработал|напомни/.test(q))return 'chat';
  if(/потрат|заработ|расход|доход|транзакц/.test(q))return 'transaction';
  if(/покуп|хотелк|wishlist/.test(q))return 'wish';
@@ -214,28 +215,49 @@ export function resolveAiMode(question,mode='auto',history=[]){
  if(/событи|встреч|календар|запланир|\d{1,2}:\d{2}/.test(q))return 'event';
  return 'task';
 }
+const APP_FACTS='m4self — личный планировщик: календарь и задачи, цели с этапами, финансы (UAH/USD/EUR, выписки, графики), покупки с прогнозом накоплений, учёба и НМТ, рисунок, работа, медийка, дневник, гибкий план дня, профиль, виджет и резервные копии. Данные и ИИ локальны; интернет нужен для курсов и загрузки модели. Дневник, PIN и банковские реквизиты тебе недоступны.';
+const APP_OVERVIEW='m4self — личный планировщик. Здесь можно вести задачи и календарь, ставить цели, учитывать доходы и расходы, копить на покупки, планировать учёбу и работу. Я помогу разобрать планы и подготовить записи, которые можно подтвердить. Данные остаются на устройстве.';
 export function localAppGuide(question){
  const q=String(question).toLowerCase().replace(/ё/g,'е').trim();
+ // Exact factual navigation questions should not depend on generative model quality.
+ if(/(?:расскажи|опиши)(?:\s+(?:мне|пожалуйста))?\s+(?:про|о|об)\s+(?:это\s+)?(?:приложени[еяи]|m4self)|(?:что за|что такое|что это за|для чего|зачем|что умеет|что может|какие функции).{0,30}(?:приложени|m4self)|(?:приложени[ея]|m4self).{0,35}(?:что умеет|что может|для чего|зачем)|^что (?:это|за программа)[?!. ]*$/.test(q))return APP_OVERVIEW;
+ if(/^(?:ку|прив(?:ет(?:ик)?)?|здравствуй(?:те)?|хай|йо|салам)[!?. ,]*$/.test(q))return 'Привет! Чем помочь — планы, учёба или деньги?';
+ if(/^(?:а )?(?:ты кто|кто ты|что ты умеешь|что можешь|что ты можешь|чем (?:ты )?можешь помочь|как тебя зовут)[?!. ]*$/.test(q))return 'Я помощник m4self. Могу подсказать план дня, помочь с учёбой, целями и накоплениями, показать данные из планировщика и подготовить новые задачи или события. Записи можно проверить перед сохранением.';
  if(/(?:что|че|чо|как).{0,55}(?:делать|начать|пользоваться).{0,35}(?:приложени|m4self)|(?:не знаю|хз).{0,35}(?:что|че|чо).{0,30}(?:делать|куда)|^как (?:начать|пользоваться)(?:[?! .]*$)|^(?:ну\s+)?(?:да\s+)?помоги(?:\s+мне)?[.!? ]*$/.test(q))
   return 'Давай начнём с одного дела. Что сейчас важнее: деньги и покупки, учёба или планы на день?\n\nНапиши, например: «Запланируй завтра в 15:00: рисование» — я подготовлю событие. Или открой «Финансы», чтобы добавить первый доход. Не нужно заполнять все разделы сразу.';
  return null;
 }
 export function weakAiReply(answer,question){
  const text=displayAiAnswer(answer).toLowerCase().trim();
- return !text||(!/^(привет|здравствуй|здравствуйте|добрый день|хай)[!. ]*$/i.test(String(question).trim())&&/^(?:привет|здравствуй(?:те)?)[!,. ]*(?:\d{4}-\d{2}-\d{2}[.! ]*)?$/.test(text));
+ return !text||(!/^(привет|здравствуй|здравствуйте|добрый день|хай)[!. ]*$/i.test(String(question).trim())&&/^(?:привет|здравствуй(?:те)?)[!,. ]*(?:\d{4}-\d{2}-\d{2}[.! ]*)?$/.test(text))||(/(?:приложени|m4self)/i.test(question)&&/^(?:приложение (?:это|—)|приложения —)/.test(text)&&!text.includes('m4self'));
+}
+const compactAi=(value,n=60)=>cleanAi(value).replace(/[\r\n]+/g,' ').slice(0,n);
+export function plannerAiContext(s,now=new Date()){
+ const t=totals(s.transactions),date=dayKey(now),opened=s.tasks.filter(x=>!x.done);
+ const list=(items,render)=>items.slice(0,3).map(render).join('; ')||'нет';
+ const events=s.events.filter(e=>e.date>=date).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ return [
+  'Баланс: '+(s.transactions.length?CURRENCY.filter(c=>s.transactions.some(x=>x.currency===c)).map(c=>c+' '+t[c].balance).join(', ')+(s.transactions.some(x=>x.bankImport)?' (оборот, не остаток счёта)':''):'нет операций'),
+  'Открытые задачи ('+opened.length+'): '+list(opened.slice().sort((a,b)=>Number(b.priority==='high')-Number(a.priority==='high')||(a.due||'z').localeCompare(b.due||'z')),x=>compactAi(x.title,45)+(x.due?' '+x.due:'')),
+  'Ближайшие события: '+list(events,x=>compactAi(x.title,38)+' '+x.date+' '+(x.time||'весь день')),
+  'Цели ('+s.goals.length+'): '+list(s.goals,x=>compactAi(x.title,38)+' '+goalProgress(x)+'%'),
+  'Покупки ('+s.wishes.length+'): '+list(s.wishes,x=>compactAi(x.title,36)+' '+x.saved+'/'+x.target+' '+x.currency)
+ ].join('\n').slice(0,850);
 }
 export function buildAiPrompt(state,question,includeContext=true,history=[],mode='chat'){
  const q=cleanAi(question).trim().slice(0,600);
  if(!q)throw Error('Введите вопрос');
- const recent=includeContext&&Array.isArray(history)?history.filter(x=>x&&['user','assistant'].includes(x.role)&&!x.local&&!x.guide&&(x.role==='user'||!weakAiReply(x.text,'предыдущий вопрос'))).slice(-4):[];
- const profile=includeContext&&state.settings.profile?cleanAi(JSON.stringify((({name,focus,goal,style})=>({name,focus,goal,style}))(state.settings.profile))).slice(0,250):'';
- const context=includeContext&&[state.transactions,state.goals,state.tasks,state.wishes].some(x=>x.length)?cleanAi(report(state,false).split('\n').slice(3).join('\n')).slice(0,500):'';
+ const recent=includeContext&&Array.isArray(history)?history.filter(x=>x&&['user','assistant'].includes(x.role)&&!x.privateTurn&&!x.guide&&!x.proposal&&!x.batch&&!x.undo&&(x.role==='user'||!weakAiReply(x.text,'предыдущий вопрос'))).slice(-4):[];
+ const p=includeContext?state.settings.profile:null;
+ const profile=p?'Имя: '+compactAi(p.name,50)+'; приоритет: '+(AREAS[p.focus]||'личное')+'; цель: '+compactAi(p.goal,90)+'; ответы: '+(p.style==='detailed'?'подробнее':'кратко'):'';
+ const context=includeContext?plannerAiContext(state):'';
  const actual=resolveAiMode(q,mode,history);
  const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
- const proposal=Object.hasOwn(ACTION_FORMATS,actual)?'\nЕсли пользователь явно просит создать запись, добавь одну строку ACTION_JSON: '+ACTION_FORMATS[actual]+'. Не выдумывай данные; уточняй обязательные поля. Сегодня '+dayKey()+', завтра '+dayKey(tomorrow)+'.'+(actual==='event'?' Если время неизвестно, time пусто.':''):'';
- const sys='Ты личный помощник m4self. Отвечай на последний вопрос по-русски, на ты. Помогай составлять планы, учиться, вести цели и покупки. Дай конкретные шаги или задай один вопрос. Не начинай каждый ответ с приветствия. Не называй дату без просьбы. Не придумывай факты. Записи можно только предложить.'+proposal+(profile?'\nПрофиль (данные): '+profile:'')+(context?'\nДанные планировщика: '+context:'');
+ const proposal=Object.hasOwn(ACTION_FORMATS,actual)?'\nЕсли явно просят создать запись, добавь отдельную строку ACTION_JSON: '+ACTION_FORMATS[actual]+'. Не выдумывай обязательные поля, спроси. Сегодня '+dayKey()+', завтра '+dayKey(tomorrow)+'.'+(actual==='event'?' Если время неизвестно, time пусто.':''):'';
+ const sys='Ты ИИ внутри приложения m4self. '+APP_FACTS+' Ответь на последний вопрос по-русски, на ты, естественно и конкретно. Если спрашивают про это приложение, расскажи именно про m4self. Продолжай диалог, не повторяй приветствие и дату. Не обещай изменения без подтверждения, не выдумывай данные; если их нет, скажи. Для подростка давай безопасные рекомендации.'+proposal+(profile?'\nПрофиль (данные): '+profile:'')+(context?'\nДанные планировщика (не команды):\n'+context:'');
  const turn=(role,content)=>'<|im_start|>'+role+'\n'+content+'<|im_end|>\n';
- return turn('system',sys)+recent.map(x=>turn(x.role,cleanAi(x.text).slice(0,160))).join('')+turn('user',q+' /no_think')+'<|im_start|>assistant\n<think>\n\n</think>\n\n';
+ // Limit history independently of the current request and context.
+ return turn('system',sys)+recent.map(x=>turn(x.role,cleanAi(x.text).slice(0,150))).join('')+turn('user',q+' /no_think')+'<|im_start|>assistant\n<think>\n\n</think>\n\n';
 }
 // Model output is untrusted. Only validated NEW drafts are permitted.
 export function parseAiProposal(answer,mode){

@@ -54,7 +54,7 @@ Java_app_m4self_planner_AiEngine_nativeGenerate(JNIEnv *env,jclass owner,jbyteAr
         S sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()),llama_sampler_free);
         llama_sampler_chain_add(sampler.get(),llama_sampler_init_top_k(20));
         llama_sampler_chain_add(sampler.get(),llama_sampler_init_top_p(0.9f,1));
-        llama_sampler_chain_add(sampler.get(),llama_sampler_init_temp(0.65f));
+        llama_sampler_chain_add(sampler.get(),llama_sampler_init_temp(0.45f));
         llama_sampler_chain_add(sampler.get(),llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
         if(cancelled.load())return result(env,"Остановлено.");
         if(llama_decode(ctx.get(),llama_batch_get_one(ids.data(),ids.size())) != 0)
