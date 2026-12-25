@@ -54,6 +54,34 @@ export function goalProgress(g){return g.steps.length?Math.round(g.steps.filter(
 export function wishProgress(w){return w.target?Math.min(100,Math.round(w.saved/w.target*100)):0}
 export function monthly(ts,month=dayKey().slice(0,7)){return ts.filter(t=>t.date.startsWith(month))}
 export function expenseCategories(ts,currency,rates){const map=Object.create(null);for(const t of ts.filter(t=>t.type==='expense')){const v=convert(t.amount,t.currency,currency,rates);if(v!==null)map[t.category]=(map[t.category]??0)+v}return Object.entries(map).sort((a,b)=>b[1]-a[1])}
+// Monthly category totals in the chosen display currency. Missing conversion rates
+// are never treated as zero-valued transactions; they are reported separately.
+export function categoryBreakdown(ts,currency,rates,type='expense'){
+ const groups=new Map(),missing=new Set();
+ for(const t of ts){
+  if(t.type!==type)continue;
+  const amount=convert(t.amount,t.currency,currency,rates);
+  if(amount===null||!Number.isFinite(amount)){missing.add(t.currency);continue}
+  if(amount<=0)continue;
+  groups.set(t.category,(groups.get(t.category)||0)+amount);
+ }
+ const all=[...groups].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([name,value])=>({id:'category:'+name,name,value}));
+ const total=all.reduce((acc,e)=>acc+e.value,0);
+ const rest=all.length>8?all.slice(7):[];
+ const entries=rest.length?[...all.slice(0,7),{id:'other',name:'Остальные',value:rest.reduce((acc,e)=>acc+e.value,0),children:rest}]:all;
+ return {total,entries,missing:[...missing]};
+}
+export const RING_COLORS=['#bba5f3','#79d3c7','#efaa91','#8eb8f0','#d3c17d','#ed9bb7','#99c3a0','#a4a8ba'];
+export function ringSegments(entries,total){
+ if(!(total>0&&Number.isFinite(total)))return [];
+ let start=0;
+ return entries.map((entry,i)=>{
+  const end=i===entries.length-1?360:Math.min(360,start+360*entry.value/total);
+  const gap=entries.length>1?Math.min(2.4,(end-start)*.30):0;
+  const segment={...entry,color:RING_COLORS[i%RING_COLORS.length],start:start+gap/2,end:end-gap/2,percent:100*entry.value/total};
+  start=end;return segment;
+ });
+}
 export function moneyText(n,c){return new Intl.NumberFormat('ru-RU',{style:'currency',currency:c,maximumFractionDigits:2}).format(n)}
 export function safeUrl(url){try{const u=new URL(url);return ['https:','http:'].includes(u.protocol)?u.href:''}catch{return ''}}
 export function report(state,withDiary=false){

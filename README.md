@@ -71,3 +71,6 @@ Only Qwen3 1.7B Q4_K_M is offered. The Android app downloads the verified weight
 
 ### Alpha 0.08 build 21
 Swipe navigation uses one transform update per animation frame, preserves the header and navigation elements, and uses a short compositor-friendly slide. The bottom navigation retains its metallic appearance without live backdrop blur. Decorative animations do not overlap swipe transitions. Device-specific frame-rate measurements remain pending.
+
+### Alpha 0.08 build 22
+Finance category analytics display a lightweight donut chart for the selected month, direction and display currency. The total is in the center; tap a category to inspect its amount and share. Small categories are grouped when necessary, and unavailable exchange rates are flagged. No external chart libraries or sample data are included.

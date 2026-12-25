@@ -1,4 +1,4 @@
-import {xlsxStatementText,parseNbuRates,parseStatement,newStatementRows,cloudFinanceSummary,balanceSeries,dailyPlan,localSummary,safeBatch,planInsert,DEFAULT_ACCENT,validAccent,accentPalette,AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,makePin,verifyPin,createStorage,widgetSnapshot,buildAiPrompt,parseAiProposal,quickDraft,resolveAiMode,localAppGuide,weakAiReply,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
+import {xlsxStatementText,parseNbuRates,parseStatement,newStatementRows,cloudFinanceSummary,balanceSeries,dailyPlan,localSummary,safeBatch,planInsert,DEFAULT_ACCENT,validAccent,accentPalette,AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,categoryBreakdown,ringSegments,moneyText,safeUrl,report,calendarICS,makePin,verifyPin,createStorage,widgetSnapshot,buildAiPrompt,parseAiProposal,quickDraft,resolveAiMode,localAppGuide,weakAiReply,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#modal');
 const storage=createStorage(localStorage,window.M4selfAndroid);
 const nativeVault=typeof window.M4selfAndroid?.vaultRead==='function';
@@ -179,15 +179,34 @@ function renderCalendar(){
 const LESSONS=[['budget','Бюджет','Записывайте доходы и расходы отдельно. Сначала обязательные расходы, затем цели и необязательные покупки.'],['reserve','Резерв','Часть доступных денег оставляйте на непредвиденные траты. Размер резерва зависит от ваших обстоятельств.'],['cost','Полная стоимость','У покупки могут быть дополнительные расходы: аксессуары, доставка, обслуживание. Сравнивайте полную стоимость.'],['currency','Валюты','Не учтены: разных валютах нельзя просто складывать. Для сравнения используйте актуальные курсы и храните исходную валюту.'],['needs','Приоритеты','Разделяйте необходимые расходы и желания. Перед крупной покупкой сравните альтернативы и сроки накопления.']];
 function transactionRow(x){return '<div class="item"><div class="stat-icon">'+ico('wallet')+'</div><div class="grow"><h3>'+esc(x.title)+'</h3><p>'+esc(x.category)+' · '+esc(ruDate(x.date))+'</p></div><div class="right '+(x.type==='income'?'positive':'')+'">'+esc((x.type==='income'?'+':'−')+money(x.amount,x.currency))+'</div>'+iconBtn('edit','edit','data-kind="transactions" data-id="'+esc(x.id)+'"')+'</div>'}
 function budgetCard(b){const relevant=monthly(state.transactions,b.month).filter(x=>x.type==='expense'&&x.category===b.title),total=totalConverted(relevant,b.currency,state.settings.rates),pct=b.amount?Math.round(total.expense/b.amount*100):0;return panel(row('<div class="grow"><h3>'+esc(b.title)+'</h3><small>'+esc(b.month)+'</small></div>'+iconBtn('edit','edit','data-kind="budgets" data-id="'+esc(b.id)+'"'))+pbar(pct)+row('<small>'+esc(money(total.expense,b.currency))+' / '+esc(money(b.amount,b.currency))+'</small>'+labelChip(pct+'%',pct>100?'red':''),'between')+(total.missing.length?'<p class="note">Нет курса: '+esc(total.missing.join(', '))+'</p>':''))}
+let analyticsMode='expense',analyticsSelection=null;
+function financeAnalytics(mt,base){
+ const {total,entries,missing}=categoryBreakdown(mt,base,state.settings.rates,analyticsMode);
+ const segments=ringSegments(entries,total),chosen=segments.find(x=>x.id===analyticsSelection);
+ const amount=chosen?.value??total;
+ const currencyFormatter=new Intl.NumberFormat('ru-RU',{style:'currency',currency:base,maximumFractionDigits:2});
+ const pct=x=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1}).format(x)+'%';
+ // Explicit transparent gaps avoid interpolated colors across category boundaries.
+ const grad=segments.length?'conic-gradient('+segments.flatMap((x,i)=>[...(i===0?['transparent 0deg '+x.start.toFixed(5)+'deg']:[]), (chosen&&x.id!==chosen.id?'#42434b':x.color)+' '+x.start.toFixed(5)+'deg '+x.end.toFixed(5)+'deg','transparent '+x.end.toFixed(5)+'deg '+(segments[i+1]?.start??360).toFixed(5)+'deg']).join(',')+')':'#26262b';
+ const label=chosen?chosen.name:analyticsMode==='expense'?'Расходы':'Доходы';
+ const controls='<div class="analytics-switch" role="group" aria-label="Тип операций">'+[['expense','Расходы'],['income','Доходы']].map(([key,title])=>'<button type="button" class="'+(analyticsMode===key?'active':'')+'" data-action="analytics-mode" data-value="'+key+'" aria-pressed="'+(analyticsMode===key)+'">'+title+'</button>').join('')+'</div>';
+ const center='<div class="ring-center"><small>'+esc(label)+'</small><strong>'+esc(total===0&&missing.length?'—':currencyFormatter.format(amount))+'</strong>'+(chosen?'<span>'+esc(pct(chosen.percent))+' от суммы</span>':'')+'</div>';
+ const ring='<button type="button" class="finance-ring" data-action="analytics-clear" aria-label="'+esc(label+': '+currencyFormatter.format(amount)+(chosen?', сбросить выбор':''))+'" style="--ring-fill:'+grad+'">'+center+'</button>';
+ const legend=segments.length?'<div class="analytics-legend">'+segments.map(x=>'<button type="button" class="analytics-category" data-action="analytics-category" data-id="'+esc(x.id)+'" aria-pressed="'+(chosen?.id===x.id)+'"><span class="analytics-dot" style="--segment:'+x.color+'"></span><span class="analytics-name">'+esc(x.name)+'</span><span class="analytics-values"><strong>'+esc(currencyFormatter.format(x.value))+'</strong><small>'+esc(pct(x.percent))+'</small></span></button>'+(x.children&&chosen?.id===x.id?'<div class="analytics-other">'+x.children.map(t=>row('<small>'+esc(t.name)+'</small><small>'+esc(currencyFormatter.format(t.value))+'</small>','between')).join('')+'</div>':'')).join('')+'</div>':'<p class="note analytics-empty">'+(missing.length?'Нет доступных курсов для расчёта.':'Нет операций этой категории за месяц.')+'</p>';
+ return '<section class="panel analytics-card" aria-label="Аналитика по категориям"><div class="row between"><h3>По категориям</h3></div>'+controls+'<div class="ring-stage">'+ring+'</div>'+legend+(missing.length?'<p class="note analytics-missing">Не учтены валюты: '+esc(missing.join(', '))+'.</p>':'')+'</section>';
+}
+function refreshFinanceAnalytics(){
+ const card=$('.analytics-card');if(card)card.outerHTML=financeAnalytics(monthly(state.transactions,financeMonth),state.settings.currency);else render();
+}
 function renderFinance(){
- const base=state.settings.currency, t=balance(), raw=totals(state.transactions), mt=monthly(state.transactions,financeMonth), summary=totalConverted(mt,base,state.settings.rates),cats=expenseCategories(mt,base,state.settings.rates);
+ const base=state.settings.currency, t=balance(), raw=totals(state.transactions), mt=monthly(state.transactions,financeMonth), summary=totalConverted(mt,base,state.settings.rates);
  const has=state.transactions.some(x=>x.currency!==base);
  return heading('Финансы','',add('Операцию','transactions'))+
  '<label>Валюта отображения<select id="currency-switch">'+curOpts(base)+'</select></label><div class="section-margin">'+panel('<small>'+(state.transactions.some(t=>t.bankImport)?'Чистый оборот · ':'Общий баланс · ')+esc(base)+'</small><div class="big">'+esc(money(t.balance))+'</div>'+ (t.missing.length?'<p class="warnbox">Не учтены: '+esc(t.missing.join(', '))+'. Укажи курсы.</p>':'')+ (has?'<div class="line"></div>'+CURRENCY.filter(c=>state.transactions.some(x=>x.currency===c)).map(c=>row('<small>'+c+'</small><strong>'+esc(money(raw[c].balance,c))+'</strong>','between')).join(''):'')+ (has?'<button class="link-btn" data-action="nav" data-page="settings">Настройки курсов</button>':''),'hero')+'</div>'+
- trend()+section('За месяц')+'<label>Месяц<input type="month" id="finance-month" value="'+esc(financeMonth)+'"></label><div class="grid section-margin">'+stat('Доходы',money(summary.income),'wallet')+stat('Расходы',money(summary.expense),'chart')+'</div>'+
+ trend()+section('За месяц')+'<label>Месяц<input type="month" id="finance-month" value="'+esc(financeMonth)+'"></label><div class="grid section-margin">'+stat('Доходы',money(summary.income),'wallet')+stat('Расходы',money(summary.expense),'chart')+'</div>'+financeAnalytics(mt,base)+
  '<div class="finance-actions08">'+panel('<div class="row between"><div class="grow"><h3>Выписка банка</h3><small>CSV / XLSX</small></div>'+btn('Импорт','bank-import','','secondary small-btn')+'</div>'+(state.transactions.some(t=>t.bankImport)?'<p class="note section-margin">Оборот за период, не остаток счёта.</p>':''),'bank-card08')+'<div class="finance-utilities08"><a class="secondary" href="https://www.google.com/maps/search/?api=1&amp;query=currency%20exchange%20near%20me" rel="noopener noreferrer">Обменники ↗</a>'+btn(ico('sparkles')+' Анализ','bank-ai','','secondary')+'</div></div>'+section('Операции',add('Добавить','transactions'))+panel(mt.length?mt.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(transactionRow).join(''):empty('wallet','Нет операций',''))+
  section('Месячный бюджет',add('Лимит','budgets','data-month="'+financeMonth+'"'))+(state.budgets.filter(x=>x.month===financeMonth).length?'<div class="stack">'+state.budgets.filter(x=>x.month===financeMonth).map(budgetCard).join('')+'</div>':panel(empty('target','Нет лимитов','')))+
- section('Категории расходов')+panel(cats.length?cats.map(([n,v])=>'<div class="bar-row">'+row('<small>'+esc(n)+'</small><small>'+esc(money(v))+'</small>','between')+pbar(summary.expense?100*v/summary.expense:0)+'</div>').join(''):empty('chart','Нет расходов',''))+
+
  panel('<details class="fold08"><summary>Финансовая грамотность</summary><div class="stack section-margin">'+LESSONS.map(([id,n,t])=>'<details class="lesson"><summary>'+esc(n)+'</summary><p>'+esc(t)+'</p><label class="row"><input type="checkbox" data-action="lesson" data-id="'+id+'" '+(state.lessons.includes(id)?'checked':'')+'> Прочитано</label></details>').join('')+'</div></details>','fold-panel');
 }
 function wishCard(w){
@@ -427,6 +446,9 @@ document.addEventListener('click',async e=>{
  e.preventDefault();const {action,kind,id,value,date,dir}=b.dataset;
  try{
  switch(action){
+ case 'analytics-mode':if(['income','expense'].includes(value)){analyticsMode=value;analyticsSelection=null;refreshFinanceAnalytics()}break;
+ case 'analytics-category':analyticsSelection=analyticsSelection===id?null:id;refreshFinanceAnalytics();break;
+ case 'analytics-clear':if(analyticsSelection){analyticsSelection=null;refreshFinanceAnalytics()}break;
  case 'span':spanDays=Number(value);selectedDay=-1;render();break;
  case 'summary':{const f=$('#ai-form');if(!aiContext){toast('Включи использование данных m4self');break}if(aiPending)break;const field=f.querySelector('[name=question]'),old=field.value;localReply(f,value,{text:localSummary(state,value),local:true});$('#ai-form [name=question]').value=old;break}
  case 'save-batch':{const m=aiChat[Number(id)];if(m?.batch){aiChat[Number(id)]={role:'assistant',...insertBatch(m.batch)};render()}break}
@@ -485,9 +507,9 @@ document.addEventListener('change',async e=>{
  if(action==='toggle-step'){const s=byId('goals',id)?.steps.find(x=>x.id===step);if(s){s.done=el.checked;commit()}}
  if(action==='lesson'){state.lessons=state.lessons.filter(x=>x!==id);if(el.checked)state.lessons.push(id);persist()}
  if(el.id==='area-filter'){areaFilter=el.value;render()}
- if(el.id==='finance-month'&&el.value){financeMonth=el.value;render()}
+ if(el.id==='finance-month'&&el.value){financeMonth=el.value;analyticsSelection=null;render()}
  if(el.id==='accent-color'&&validAccent(el.value)){state.settings.accent=el.value;commit()}
- if(el.id==='currency-switch'&&CURRENCY.includes(el.value)){state.settings.currency=el.value;commit()}
+ if(el.id==='currency-switch'&&CURRENCY.includes(el.value)){state.settings.currency=el.value;analyticsSelection=null;commit()}
  if(el.id==='ai-context')aiContext=el.checked;
  if(el.id==='ai-mode')aiMode=el.value;
  if(el.id==='widget-details'){state.settings.widgetDetails=el.checked;commit()}

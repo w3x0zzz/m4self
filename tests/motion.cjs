@@ -135,6 +135,27 @@ const assert=require('node:assert/strict');
   assert.ok((await aiPage.locator('.chat-composer08').boundingBox()).y+(await aiPage.locator('.chat-composer08').boundingBox()).height <= (await aiPage.locator('#mobile-nav').boundingBox()).y+1);
   await aiPage.locator('#mobile-nav [data-page="finance"]').click();
   assert.ok(await aiPage.locator('.finance-actions08').evaluate(e=>e.getBoundingClientRect().top-e.previousElementSibling.getBoundingClientRect().bottom>=10));
+  // Populate only synthetic browser test data, never real planner records.
+  await aiPage.evaluate(()=>{
+   const state=JSON.parse(localStorage.getItem('m4self-v1'));const now=new Date();
+   const month=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+   const tx=(id,category,amount,type)=>({id,title:category,category,amount,currency:'UAH',type,date:month+'-01'});
+   state.settings.currency='UAH';state.transactions=[tx('t1','Еда',300,'expense'),tx('t2','Транспорт',100,'expense'),tx('t3','Стипендия',750,'income')];
+   localStorage.setItem('m4self-v1',JSON.stringify(state));
+  });
+  await aiPage.reload();await aiPage.locator('.analytics-card').waitFor();
+  assert.match(await aiPage.locator('.ring-center strong').innerText(),/400/);
+  assert.match(await aiPage.locator('.finance-ring').evaluate(e=>getComputedStyle(e).backgroundImage),/conic-gradient/);
+  assert.equal(await aiPage.locator('.analytics-category').count(),2);
+  await aiPage.locator('.analytics-category').filter({hasText:'Еда'}).click();
+  assert.match(await aiPage.locator('.ring-center strong').innerText(),/300/);
+  assert.match(await aiPage.locator('.ring-center').innerText(),/75%/);
+  await aiPage.locator('[data-action="analytics-clear"]').click();
+  assert.match(await aiPage.locator('.ring-center strong').innerText(),/400/);
+  await aiPage.locator('[data-action="analytics-mode"][data-value="income"]').click();
+  assert.match(await aiPage.locator('.ring-center strong').innerText(),/750/);
+  assert.equal(await aiPage.locator('.analytics-category').count(),1);
+  assert.equal(await aiPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await aiPage.close();
   console.log('PASS: Chrome mobile page motion, selection indicator, logo, saves, dialogs, reduced motion, PIN verification, local onboarding and confirmed event draft');
  }finally{await browser.close()}
