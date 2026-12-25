@@ -35,8 +35,23 @@ const assert=require('node:assert/strict');
   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('m4self-v1')).tasks.length),0);
   await p.locator('header .wordmark').click();
   assert.equal(await p.locator('.view-content').evaluate(e=>getComputedStyle(e).animationName),'view-in');
+  await p.locator('header [data-page="profile"]').click();
+  assert.equal(await p.locator('#main h1').innerText(),'Профиль');
+  // A local image is cropped and re-encoded (not stored as its original file).
+  await p.locator('#avatar-file').setInputFiles('icons/icon-192.png');
+  await p.locator('.avatar-large img').waitFor();
+  assert.match(await p.evaluate(()=>JSON.parse(localStorage.getItem('m4self-v1')).settings.profile.avatar),/^data:image\/jpeg;base64,/);
+  await p.locator('header .wordmark').click();
+  await p.waitForTimeout(300);
+  const cdp=await p.context().newCDPSession(p);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:320,y:245}]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:200,y:248}]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('#main h1').innerText(),'Календарь');
+  await p.locator('header .wordmark').click();
   await p.setViewportSize({width:320,height:780});
-  for(const name of ['home','calendar','tasks','goals','finance','wishes','study','architecture','work','media','statistics','diary','assistant','settings','more']){
+  for(const name of ['home','calendar','tasks','goals','finance','wishes','study','architecture','work','media','statistics','diary','assistant','profile','settings','more']){
    await p.evaluate(n=>location.hash=n,name);
    await p.waitForTimeout(140);
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'horizontal overflow: '+name);

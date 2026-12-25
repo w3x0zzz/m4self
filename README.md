@@ -2,7 +2,7 @@
 
 **A private, local-first personal planner for Android.**
 
-A minimal AMOLED interface with liquid-metal accents, a customizable color palette, and short, fluid transitions. Plan your day, manage your goals, and keep track of your money — with local planner storage and an optional cloud assistant.
+A minimal AMOLED interface with liquid-metal accents, a customizable color palette, horizontal touch gestures and short, fluid transitions. Plan your day, manage your goals, and keep track of your money — with local planner storage and an optional cloud assistant.
 
 [Download the latest Android APK](https://github.com/w3x0zzz/m4self/releases) · [Open the web edition](https://w3x0zzz.github.io/m4self/)
 
@@ -16,6 +16,7 @@ A minimal AMOLED interface with liquid-metal accents, a customizable color palet
 - **Focus areas:** studies, exams, architectural drawing, freelance work, content creation, and streaming.
 - **Private journal:** entries stored locally, excluded from AI context and reports by default.
 - **Assistant:** compact in-app cloud chat with first-message browser authorization; no model download or manual API key. Suggested planner changes require confirmation unless explicit reversible scheduling automation is enabled.
+- **Local profile:** personal details, progress overview, a device-stored avatar cropped and re-encoded as a small JPEG, and immediate access to settings. Profile photos are never sent to the assistant.
 - **Voice input:** Russian on-device Android speech recognition where supported (Android 12+ with the local language pack). Microphone permission is requested only when using voice; the transcript is editable and not sent automatically. No remote speech fallback.
 - **Android widget:** a translucent schedule card with a live clock, date, current/next event and task/goal counts. Event titles are opt-in and all planner details are hidden when a PIN is enabled. The local widget snapshot is encrypted; event refreshes are subject to Android scheduling limits.
 - **Backups:** portable JSON export/import with a recoverable pre-import copy, plus optional text and calendar exports.

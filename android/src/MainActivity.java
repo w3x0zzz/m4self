@@ -133,7 +133,10 @@ public final class MainActivity extends Activity {
                 picker = callback;
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
+                String[] accept=params.getAcceptTypes();
+                boolean images=accept!=null&&accept.length>0;
+                if(images)for(String type:accept)if(type==null||!type.startsWith("image/")){images=false;break;}
+                i.setType(images?"image/*":"*/*");
                 try { startActivityForResult(i,PICK); }
                 catch(Exception e) { picker.onReceiveValue(null); picker=null; }
                 return true;

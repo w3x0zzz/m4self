@@ -9,7 +9,7 @@ test('all views render from blank device data, without a DOM engine',async()=>{
  globalThis.location=window.location;
  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>saved??null,setItem:(_,v)=>{saved=v}}});
  await import('../app.js');
- for(const p of ['home','calendar','tasks','goals','finance','wishes','study','architecture','work','media','statistics','diary','assistant','settings','more']){
+ for(const p of ['home','calendar','tasks','goals','finance','wishes','study','architecture','work','media','statistics','diary','assistant','profile','settings','more']){
   await handlers.click({preventDefault(){},target:{closest:()=>({dataset:{action:'nav',page:p}})}});
   assert.match(get('#main').innerHTML,/<h1>[^<]+<\/h1>/,p);
   if(p!=='home')assert.match(get('#main').innerHTML,/view-content view-enter/,p);

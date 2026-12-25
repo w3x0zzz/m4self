@@ -8,6 +8,12 @@ test('local profile migrates and contextual preferences are opt-in',()=>{
  assert.equal(validate(s).settings.profile.focus,'architecture');
  assert.match(buildAiPrompt(s,'test',true),/Synthetic/);
  assert.doesNotMatch(buildAiPrompt(s,'test',false),/Synthetic|Test drawing/);
+ s.settings.profile.avatar='data:image/jpeg;base64,AAAA';
+ assert.equal(validate(s).settings.profile.avatar,s.settings.profile.avatar);
+ assert.doesNotMatch(buildAiPrompt(s,'test',true),/data:image|AAAA/);
+ s.settings.profile.avatar='https://invalid.example/photo';
+ assert.throws(()=>validate(s));
+ delete s.settings.profile.avatar;
  s.settings.profile.focus='unknown';assert.throws(()=>validate(s));
 });
 test('schedule widget includes titles only with opt-in and no PIN',()=>{

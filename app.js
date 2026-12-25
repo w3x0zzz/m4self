@@ -8,8 +8,8 @@ if(nativeVault&&editable){try{storage.getItem('m4self-before-import-v1')}catch{r
 let page='home', taskFilter='open', areaFilter='all', financeMonth=dayKey().slice(0,7), selected=dayKey(), calendarMonth=selected.slice(0,7), installPrompt=null, toastTimer, locked=false;
 let renderedPage=null,hiddenSince=0,pinFailures=0,pinWaitUntil=0,pinBusy=false;
 const VIEWS=[
- ['home','Главная','home'],['calendar','Календарь','calendar'],['tasks','Задачи','check'],['goals','Цели','target'],['finance','Финансы','wallet'],['wishes','Покупки','bag'],['study','Учёба и НМТ','book'],['architecture','Архитектурный рисунок','pen'],['work','Работа и фриланс','briefcase'],['media','Медийка и стриминг','video'],['statistics','Статистика','chart'],['diary','Личный дневник','journal'],['assistant','Обзор и помощник','sparkles'],['settings','Настройки','settings']];
-const ICONS={home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5h.01m3 0h.01m3 0h.01"/>',check:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 3 3 5-6"/>',target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 8v-2l14-3v2m4 8h-6a2 2 0 0 0 0 4h6"/>',bag:'<path d="M5 8h14l2 13H3L5 8zM9 10V6a3 3 0 0 1 6 0v4"/>',book:'<path d="M12 5v16m0-16c-4-3-7-3-9-2v16c3-1 6-1 9 2 3-3 6-3 9-2V3c-2-1-5-1-9 2z"/>',pen:'<path d="m4 20 1-5L16 4l4 4L9 19l-5 1zm10-14 4 4M3 21h18"/>',briefcase:'<rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V4h8v3M3 13h18m-11 0v2h4v-2"/>',video:'<rect x="3" y="5" width="14" height="14" rx="3"/><path d="m17 10 4-3v10l-4-3"/>',chart:'<path d="M4 20V4m0 16h16M9 17v-6m5 6V7m5 10V4"/>',journal:'<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M5 7H3m2 5H3m2 5H3m6-10h7m-7 5h7"/>',sparkles:'<path d="m12 2 2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8L12 2zm7 0v4m-2-2h4"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="8"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',plus:'<path d="M12 5v14M5 12h14"/>',edit:'<path d="m4 20 1-5L16 4l4 4L9 19l-5 1zm10-14 4 4"/>',left:'<path d="m15 6-6 6 6 6"/>',right:'<path d="m9 6 6 6-6 6"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',trash:'<path d="M4 7h16M9 7V3h6v4M6 7l1 14h10l1-14M10 11v6m4-6v6"/>'};
+ ['home','Главная','home'],['calendar','Календарь','calendar'],['tasks','Задачи','check'],['goals','Цели','target'],['finance','Финансы','wallet'],['wishes','Покупки','bag'],['study','Учёба и НМТ','book'],['architecture','Архитектурный рисунок','pen'],['work','Работа и фриланс','briefcase'],['media','Медийка и стриминг','video'],['statistics','Статистика','chart'],['diary','Личный дневник','journal'],['assistant','Обзор и помощник','sparkles'],['profile','Профиль','person'],['settings','Настройки','settings']];
+const ICONS={person:'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/>',home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5h.01m3 0h.01m3 0h.01"/>',check:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 3 3 5-6"/>',target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 8v-2l14-3v2m4 8h-6a2 2 0 0 0 0 4h6"/>',bag:'<path d="M5 8h14l2 13H3L5 8zM9 10V6a3 3 0 0 1 6 0v4"/>',book:'<path d="M12 5v16m0-16c-4-3-7-3-9-2v16c3-1 6-1 9 2 3-3 6-3 9-2V3c-2-1-5-1-9 2z"/>',pen:'<path d="m4 20 1-5L16 4l4 4L9 19l-5 1zm10-14 4 4M3 21h18"/>',briefcase:'<rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V4h8v3M3 13h18m-11 0v2h4v-2"/>',video:'<rect x="3" y="5" width="14" height="14" rx="3"/><path d="m17 10 4-3v10l-4-3"/>',chart:'<path d="M4 20V4m0 16h16M9 17v-6m5 6V7m5 10V4"/>',journal:'<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M5 7H3m2 5H3m2 5H3m6-10h7m-7 5h7"/>',sparkles:'<path d="m12 2 2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8L12 2zm7 0v4m-2-2h4"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="8"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',plus:'<path d="M12 5v14M5 12h14"/>',edit:'<path d="m4 20 1-5L16 4l4 4L9 19l-5 1zm10-14 4 4"/>',left:'<path d="m15 6-6 6 6 6"/>',right:'<path d="m9 6 6 6-6 6"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',trash:'<path d="M4 7h16M9 7V3h6v4M6 7l1 14h10l1-14M10 11v6m4-6v6"/>'};
 const ico=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[n]??ICONS.more)+'</svg>';
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const money=(n,c=state.settings.currency)=>moneyText(n,c);
@@ -35,8 +35,10 @@ const labelChip=(t,cls='')=>'<span class="chip '+cls+'">'+esc(t)+'</span>';
 function toast(t){clearTimeout(toastTimer);const el=$('#toast');el.textContent=t;el.hidden=false;toastTimer=setTimeout(()=>el.hidden=true,3200)}
 function persist(){if(!editable){toast('Сохранение отключено. Импортируйте резервную копию.');return false}try{save(storage,state);return true}catch{toast('Не удалось сохранить: проверьте свободное место.');return false}}
 function commit(){const ok=persist();render();if(ok)toast('Сохранено')}
-function nav(p){if(page==='assistant'&&p!=='assistant')window.M4selfAndroid?.voiceCancel?.();if(!VIEWS.some(x=>x[0]===p)&&p!=='more')p='home';page=p;window.location.hash=p;render();window.scrollTo(0,0)}
-function brand(){return '<button type="button" class="wordmark" data-action="nav" data-page="home" aria-label="m4self — на главную"><span class="brand-mark">m<span>4</span></span><span class="brand-name">m4self</span></button>'}
+const swipeTabs=['home','calendar','tasks','finance','more'];
+let swipeDirection=0;
+function nav(p,gesture=0){if(page==='assistant'&&p!=='assistant')window.M4selfAndroid?.voiceCancel?.();if(!VIEWS.some(x=>x[0]===p)&&p!=='more')p='home';const from=swipeTabs.indexOf(page),to=swipeTabs.indexOf(p);swipeDirection=gesture||(from>=0&&to>=0?Math.sign(to-from):0);page=p;window.location.hash=p;render();window.scrollTo(0,0)}
+function brand(){return '<button type="button" class="wordmark" data-action="nav" data-page="home" aria-label="m4self — на главную"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V9l4-4 4 5 4-5 4 4v10"/></svg></span><span class="brand-name">m4self</span></button>'}
 function applyTheme(value=state.settings.accent){const style=document.documentElement?.style;if(!style)return;const p=accentPalette(value);for(const [k,v] of Object.entries({accent:p.text,purple:p.text,"accent-raw":p.raw,"accent-rgb":p.rgb,"accent-highlight":p.highlight}))style.setProperty("--"+k,v)}
 let lastNavPage=null;
 function navigation(){
@@ -55,13 +57,41 @@ function render(){
  syncWidget();
  navigation();
  if(locked)return;
- const renders={home:renderHome,calendar:renderCalendar,tasks:renderTasks,goals:renderGoals,finance:renderFinance,wishes:renderWishes,study:()=>renderArea('study'),architecture:()=>renderArea('architecture'),work:()=>renderArea('work'),media:()=>renderArea('media'),statistics:renderStatistics,diary:renderDiary,settings:renderSettings,assistant:renderAssistant,more:renderMore};
+ const renders={home:renderHome,calendar:renderCalendar,tasks:renderTasks,goals:renderGoals,finance:renderFinance,wishes:renderWishes,study:()=>renderArea('study'),architecture:()=>renderArea('architecture'),work:()=>renderArea('work'),media:()=>renderArea('media'),statistics:renderStatistics,diary:renderDiary,settings:renderSettings,profile:renderProfile,assistant:renderAssistant,more:renderMore};
  const enter=renderedPage!==page;
+ const direction=enter?swipeDirection:0;swipeDirection=0;
  renderedPage=page;
  main.classList?.toggle('assistant-screen',page==='assistant');
- main.innerHTML='<header class="topline">'+brand()+row(iconBtn('sparkles','nav','data-page="assistant"','Обзор')+iconBtn('settings','nav','data-page="settings"','Настройки'))+'</header>'+(readError?'<p class="warnbox">'+esc(readError)+'</p>':'')+'<div class="view-content'+(enter?' view-enter':'')+'">'+(renders[page]??renderHome)()+'</div>';
+ main.innerHTML='<header class="topline">'+brand()+row(iconBtn('sparkles','nav','data-page="assistant"','ИИ')+iconBtn('settings','nav','data-page="settings"','Настройки')+profileButton())+'</header>'+(readError?'<p class="warnbox">'+esc(readError)+'</p>':'')+'<div class="view-content'+(enter?' view-enter':'')+(direction===1?' slide-next':direction===-1?' slide-prev':'')+'">'+(renders[page]??renderHome)()+'</div>';
  if(['finance','settings'].includes(page)&&window.M4selfAndroid?.startRates&&editable)refreshRates(false);
 }
+// A horizontal drag follows the finger; vertical scroll and input controls remain native.
+let touchNav=null,swipeSuppressUntil=0;
+function resetSwipe(){
+ const view=touchNav?.view;touchNav=null;
+ if(view){view.classList.remove('dragging-view');view.style.removeProperty('--drag-x');}
+}
+main.addEventListener('touchstart',e=>{
+ if(locked||dlg.open||!swipeTabs.includes(page)||e.touches.length!==1||e.target.closest('input,textarea,select,dialog,.pill-row,.plot-wrap,.ai-chat,[contenteditable]'))return;
+ const t=e.touches[0],view=$('.view-content');if(!view||t.clientX<22||t.clientX>window.innerWidth-22)return;
+ touchNav={x:t.clientX,y:t.clientY,at:Date.now(),view,horizontal:false,dx:0};
+},{passive:true});
+main.addEventListener('touchmove',e=>{
+ const g=touchNav;if(!g||e.touches.length!==1){resetSwipe();return}
+ const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
+ if(!g.horizontal){if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)){resetSwipe();return}if(Math.abs(dx)<13||Math.abs(dx)<Math.abs(dy)*1.5)return;g.horizontal=true;g.view.classList.add('dragging-view')}
+ if(e.cancelable)e.preventDefault();
+ g.dx=dx;const i=swipeTabs.indexOf(page),edge=(i===0&&dx>0)||(i===swipeTabs.length-1&&dx<0);
+ g.view.style.setProperty('--drag-x',Math.max(-120,Math.min(120,dx*(edge?.15:.52)))+'px');
+},{passive:false});
+main.addEventListener('touchend',()=>{
+ const g=touchNav;if(!g)return;
+ const elapsed=Math.max(1,Date.now()-g.at),dir=g.dx<0?1:-1,target=swipeTabs[swipeTabs.indexOf(page)+dir];
+ const go=g.horizontal&&target&&(Math.abs(g.dx)>=64||(Math.abs(g.dx)>=32&&Math.abs(g.dx)/elapsed>.45));
+ if(g.horizontal)swipeSuppressUntil=Date.now()+350;
+ resetSwipe();if(go)nav(target,dir);
+},{passive:true});
+main.addEventListener('touchcancel',resetSwipe,{passive:true});
 function stat(label,value,icon,sub=''){return panel('<div class="row between"><small>'+esc(label)+'</small><div class="stat-icon">'+ico(icon)+'</div></div><div class="stat-value">'+esc(value)+'</div>'+(sub?'<small>'+esc(sub)+'</small>':''))}
 function balance(){const t=totalConverted(state.transactions,state.settings.currency,state.settings.rates);return t}
 let spanDays=7,selectedDay=-1;
@@ -255,13 +285,42 @@ if(cloudNative())setInterval(refreshAi,500);
 function renderMore(){return heading('Разделы','')+'<div class="menu-grid">'+VIEWS.filter(x=>!['home','calendar','tasks','finance'].includes(x[0])).map(([k,t,i])=>'<button class="menu-item" data-action="nav" data-page="'+k+'">'+ico(i)+'<span class="grow">'+esc(t)+'</span>'+ico('right')+'</button>').join('')+'</div>'}
 const ACCENTS=[['#B99AF9','Лаванда'],['#8BB9FD','Лёд'],['#67DDBB','Мята'],['#FFA2A6','Роза'],['#ECC18A','Золото'],['#C7CBD1','Серебро']];
 function themeSettings(s){const color=accentPalette(s.accent).raw;return panel('<div class="row between"><div><h3>Акцентный цвет</h3></div><label class="custom-color"><span id="accent-hex">'+esc(color.toUpperCase())+'</span><input id="accent-color" type="color" value="'+esc(color)+'" aria-label="Выбрать свой акцентный цвет"></label></div><div class="swatches">'+ACCENTS.map(([hex,title])=>'<button type="button" class="swatch" style="--swatch:'+hex+'" aria-label="'+title+'" aria-pressed="'+(color.toLowerCase()===hex.toLowerCase())+'" data-action="theme-preset" data-value="'+hex+'"></button>').join('')+'</div>');}
+const blankProfile=()=>({name:'',focus:'personal',goal:'',style:'brief'});
+function avatarMarkup(p=state.settings.profile,cls=''){
+ const initial=Array.from(p?.name?.trim()||'').slice(0,1).join('').toUpperCase();
+ return '<span class="avatar '+cls+'">'+(p?.avatar?'<img src="'+esc(p.avatar)+'" alt="">':initial?'<span>'+esc(initial)+'</span>':ico('person'))+'</span>';
+}
+function profileButton(){return '<button type="button" class="profile-button" data-action="nav" data-page="profile" aria-label="Профиль">'+avatarMarkup()+'</button>'}
+function renderProfile(){
+ const p=state.settings.profile||blankProfile(),done=state.tasks.filter(t=>t.done).length,active=state.goals.filter(g=>goalProgress(g)<100).length;
+ return heading('Профиль','',iconBtn('edit','profile','','Изменить профиль'))+
+ panel('<div class="profile-identity"><button type="button" class="avatar-edit" data-action="avatar-pick" aria-label="Выбрать аватар">'+avatarMarkup(p,'avatar-large')+'<span class="avatar-camera">'+ico('edit')+'</span></button><div class="grow"><h2>'+esc(p.name||'Мой профиль')+'</h2><p>'+esc(AREAS[p.focus])+'</p><button class="link-btn" data-action="avatar-pick">Изменить фото</button>'+(p.avatar?'<button class="link-btn avatar-remove" data-action="avatar-remove">Удалить</button>':'')+'</div><input id="avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>','profile-card')+
+ section('Мои планы')+ '<div class="grid profile-stats">'+stat('Выполнено задач',done,'check')+stat('Активные цели',active,'target')+stat('События',state.events.length,'calendar')+stat('Покупки',state.wishes.length,'bag')+'</div>'+
+ section('Обо мне',btn('Изменить','profile','','link-btn'))+panel('<div class="profile-detail"><small>Главный приоритет</small><strong>'+esc(AREAS[p.focus])+'</strong></div>'+(p.goal?'<div class="profile-detail"><small>Моя цель</small><p class="details">'+esc(p.goal)+'</p></div>':'')+'<div class="profile-detail"><small>Ответы помощника</small><strong>'+(p.style==='detailed'?'Подробные':'Краткие')+'</strong></div><div class="profile-detail"><small>Основная валюта</small><strong>'+esc(state.settings.currency)+'</strong></div>')+
+ '<div class="stack section-margin"><button class="menu-item" data-action="nav" data-page="statistics">'+ico('chart')+'<span class="grow">Статистика</span>'+ico('right')+'</button><button class="menu-item" data-action="nav" data-page="settings">'+ico('settings')+'<span class="grow">Настройки</span>'+ico('right')+'</button></div>';
+}
+async function setAvatar(file){
+ if(!file)return;
+ if(file.size>12*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Выбери JPG, PNG или WebP до 12 МБ.');
+ const url=URL.createObjectURL(file);
+ try{
+  const image=new Image();image.src=url;await image.decode();
+  if(!image.naturalWidth||!image.naturalHeight||image.naturalWidth*image.naturalHeight>50000000)throw Error('Слишком большое фото.');
+  const size=Math.min(image.naturalWidth,image.naturalHeight),can=document.createElement('canvas');can.width=can.height=224;
+  const ctx=can.getContext('2d');ctx.fillStyle='#141416';ctx.fillRect(0,0,224,224);ctx.drawImage(image,(image.naturalWidth-size)/2,(image.naturalHeight-size)/2,size,size,0,0,224,224);
+  const avatar=can.toDataURL('image/jpeg',.76);
+  if(avatar.length>100000||locked||page!=='profile')return;
+  const old=state.settings.profile;state.settings.profile={...(old||blankProfile()),avatar};
+  if(!persist()){state.settings.profile=old;return}render();toast('Фото сохранено');
+ }finally{URL.revokeObjectURL(url)}
+}
 function profileDialog(first=false){
  const p=state.settings.profile||{name:'',focus:'personal',goal:'',style:'brief'};
  showModal(first?'Настроим m4self':'Локальный профиль','<p class="note">Локальный профиль без аккаунта.</p><form id="profile-form" class="form-grid section-margin">'+field('Как к тебе обращаться?','name',p.name,'text','maxlength="60" placeholder="Имя или ник"')+select('Главный приоритет','focus',areaOpts(p.focus))+textarea('К какой цели идёшь? (необязательно)','goal',p.goal)+select('Что тебе удобнее?','style',opt([['brief','Краткие ответы'],['detailed','Объяснять подробнее']],p.style))+select('Основная валюта','currency',curOpts(state.settings.currency))+'<label class="switch-row"><div><b>Показывать названия событий на виджете</b><p class="note">Видно на домашнем экране. PIN скрывает названия.</p></div><input type="checkbox" name="widgetDetails" '+(state.settings.widgetDetails?'checked':'')+'></label><button class="primary wide" type="submit">'+(first?'Создать профиль':'Сохранить')+'</button>'+(first?'<button type="button" class="secondary wide" data-action="profile-skip">Пропустить</button>':'')+'</form>');
 }
 function renderSettings(){
  const s=state.settings;let prior=null;try{prior=recoveryState(storage)}catch{}
- return heading('Настройки','')+section('Автоматизация')+panel(autoSwitch())+section('Профиль')+panel('<div class="row between"><div><h3>'+esc(s.profile?.name||'Локальный профиль')+'</h3><small>'+esc(s.profile?AREAS[s.profile.focus]:'Не настроен')+'</small></div>'+btn('Изменить','profile','','secondary small-btn')+'</div>')+section('Виджет')+panel('<label class="switch-row"><div><h3>Расписание на виджете</h3><p class="note">С PIN названия скрыты.</p></div><input type="checkbox" id="widget-details" '+(s.widgetDetails?'checked':'')+'></label>')+section('Внешний вид')+themeSettings(s)+section('Валюты')+ratePanel(s)+section('ИИ')+panel('<div class="row between"><div class="grow"><h3>Облачный доступ</h3><small>'+(readCloud().ready?'Вход выполнен':'Вход при первом сообщении')+'</small></div>'+btn(readCloud().ready?'Выйти':'Войти','cloud-account','','secondary small-btn')+'</div><div class="line"></div>'+btn('Экспорт отчёта','report-export','','secondary wide'))+
+ return heading('Настройки','')+section('Автоматизация')+panel(autoSwitch())+section('Профиль')+panel('<div class="row between"><div><h3>'+esc(s.profile?.name||'Локальный профиль')+'</h3><small>'+esc(s.profile?AREAS[s.profile.focus]:'Не настроен')+'</small></div>'+btn('Открыть','nav','data-page="profile"','secondary small-btn')+'</div>')+section('Виджет')+panel('<label class="switch-row"><div><h3>Расписание на виджете</h3><p class="note">С PIN названия скрыты.</p></div><input type="checkbox" id="widget-details" '+(s.widgetDetails?'checked':'')+'></label>')+section('Внешний вид')+themeSettings(s)+section('Валюты')+ratePanel(s)+section('ИИ')+panel('<div class="row between"><div class="grow"><h3>Облачный доступ</h3><small>'+(readCloud().ready?'Вход выполнен':'Вход при первом сообщении')+'</small></div>'+btn(readCloud().ready?'Выйти':'Войти','cloud-account','','secondary small-btn')+'</div><div class="line"></div>'+btn('Экспорт отчёта','report-export','','secondary wide'))+
  section('Конфиденциальность')+panel('<p class="note">'+(nativeVault?'Данные зашифрованы на устройстве. Курсы загружаются из НБУ. Внешнему ИИ передаются вопросы и явно подтверждённая сводка.':'Веб-версия: данные остаются в браузере, но не шифруются самим приложением.')+'</p><div class="line"></div><div class="switch-row"><div><h3>PIN-код</h3><p class="note">Блокировка входа и скрытие экрана в Android.</p></div>'+btn(s.pin?'Изменить':'Включить','pin','','secondary small-btn')+'</div>'+ (s.pin?'<div class="row wrap section-margin">'+btn('Заблокировать','lock','','secondary small-btn')+btn('Убрать PIN','pin-remove','','secondary small-btn')+'</div>':'')+'<div class="line"></div><label class="switch-row"><div><h3>Напоминания в приложении</h3><p class="note">Только при открытом приложении.</p></div><input type="checkbox" id="notify-switch" '+(s.notify?'checked':'')+'></label>')+
  section('Резервная копия')+panel('<p class="note">JSON содержит личные данные без шифрования. Храни копию приватно.</p><div class="stack section-margin">'+btn(ico('download')+' Скачать JSON','backup-export','','primary wide')+btn('Восстановить из JSON','backup-import','','secondary wide')+(prior?'<p class="note">Есть локальная копия до последнего импорта.</p>'+btn('Откатить последний импорт','backup-restore-previous','','secondary wide')+btn('Удалить копию до импорта','backup-discard-previous','','secondary wide'):'')+'<input id="import-file" type="file" accept=".json,application/json" hidden></div>')+
  panel('<div class="row between"><small>m4self · alpha 0.08</small>'+(!nativeVault?btn('Установить','install','','secondary small-btn'):'')+'</div>','fold-panel');
@@ -356,7 +415,7 @@ async function editSubmit(form){
  dlg.close();render();toast('Сохранено');
 }
 document.addEventListener('click',async e=>{
- const b=e.target.closest('button[data-action]');if(!b||locked)return;
+ const b=e.target.closest('button[data-action]');if(!b||locked)return;if(Date.now()<swipeSuppressUntil){e.preventDefault();return;}
  e.preventDefault();const {action,kind,id,value,date,dir}=b.dataset;
  try{
  switch(action){
@@ -368,6 +427,8 @@ document.addEventListener('click',async e=>{
  const old=state,ids=new Set(m.undo.map(x=>x.item.id));state={...state,tasks:state.tasks.filter(t=>!ids.has(t.id)),events:state.events.filter(t=>!ids.has(t.id))};
  if(!persist()){state=old;break}delete m.undo;m.text='Добавление отменено.';render();break}
 
+ case 'avatar-pick':$('#avatar-file')?.click();break;
+ case 'avatar-remove':{const old=state.settings.profile;if(!old?.avatar)break;const {avatar,...rest}=old;state.settings.profile=rest;if(!persist())state.settings.profile=old;render();break}
  case 'profile':profileDialog();break;
  case 'profile-skip':state.settings.profile={name:'',focus:'personal',goal:'',style:'brief'};if(persist()){dlg.close();nav('assistant')}break;
  case 'voice-start':if(voiceNative())window.M4selfAndroid.voiceStart();break;
@@ -411,6 +472,7 @@ $('#close-modal').addEventListener('click',()=>dlg.close());
 document.addEventListener('input',e=>{if(locked||e.target.id!=='accent-color'||!validAccent(e.target.value))return;applyTheme(e.target.value);const label=$('#accent-hex');if(label)label.textContent=e.target.value.toUpperCase()});
 document.addEventListener('change',async e=>{
  if(locked)return;const el=e.target,{action,id,step}=el.dataset;
+ if(el.id==='avatar-file'){try{await setAvatar(el.files?.[0])}catch(e){toast(e.message||'Не удалось открыть фото')}return}
  if(el.id==='trend-day'){selectedDay=Number(el.value);render();return}
  if(action==='auto-plan'){const old=state.settings.autoPlan;state.settings.autoPlan=el.checked;if(!persist()){state.settings.autoPlan=old;el.checked=!!old}return}
  if(action==='toggle-task'){const t=byId('tasks',id);if(t){t.done=el.checked;commit()}}
@@ -436,7 +498,7 @@ document.addEventListener('submit',async e=>{
   if(locked)return;const d=new FormData(f),focus=String(d.get('focus')||'personal'),style=String(d.get('style')||'brief'),currency=String(d.get('currency')||'UAH');
   const first=!state.settings.profile;
   const previous={...state.settings};
-  state.settings.profile={name:String(d.get('name')||'').trim().slice(0,60),focus:Object.hasOwn(AREAS,focus)?focus:'personal',goal:String(d.get('goal')||'').trim().slice(0,300),style:style==='detailed'?'detailed':'brief'};
+  state.settings.profile={...state.settings.profile,name:String(d.get('name')||'').trim().slice(0,60),focus:Object.hasOwn(AREAS,focus)?focus:'personal',goal:String(d.get('goal')||'').trim().slice(0,300),style:style==='detailed'?'detailed':'brief'};
   if(CURRENCY.includes(currency))state.settings.currency=currency;state.settings.widgetDetails=d.has('widgetDetails');
   if(persist()){dlg.close();if(first)nav('assistant');else render();}else state.settings=previous;
   return;

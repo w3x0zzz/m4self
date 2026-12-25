@@ -25,6 +25,7 @@ export function validate(data){
  const s=data.settings;
  if(s.autoPlan!==undefined&&typeof s.autoPlan!=='boolean')throw Error('Проверь настройки автосохранения.');
  if(s.profile!=null&&(!isObj(s.profile)||!string(s.profile.name)||s.profile.name.length>60||!Object.hasOwn(AREAS,s.profile.focus)||!string(s.profile.goal)||s.profile.goal.length>300||!['brief','detailed'].includes(s.profile.style)))throw Error('Некорректный локальный профиль.');
+ if(s.profile?.avatar!=null&&(typeof s.profile.avatar!=='string'||s.profile.avatar.length>100000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(s.profile.avatar)))throw Error('Некорректное фото профиля.');
  if(s.widgetDetails!==undefined&&typeof s.widgetDetails!=='boolean')throw Error('Некорректная настройка виджета.');
  if(s.accent!==undefined&&!validAccent(s.accent))throw Error('Некорректный акцент.');
  if(!currency(s.currency)||!isObj(s.rates)||s.rates.UAH!==1||!['USD','EUR'].every(k=>s.rates[k]===null||(money(s.rates[k])&&s.rates[k]>0))||!(s.pin==null||validPinRecord(s.pin))||typeof s.notify!=='boolean'||typeof s.diaryInReport!=='boolean')throw Error('Некорректные настройки.');
@@ -173,7 +174,7 @@ export function buildAiPrompt(state,question,includeContext=true,history=[],mode
  const q=cleanAi(question).trim().slice(0,600);
  if(!q)throw Error('Введите вопрос');
  const recent=includeContext&&Array.isArray(history)?history.filter(x=>x&&['user','assistant'].includes(x.role)&&!x.local&&!x.guide&&(x.role==='user'||!weakAiReply(x.text,'предыдущий вопрос'))).slice(-4):[];
- const profile=includeContext&&state.settings.profile?cleanAi(JSON.stringify(state.settings.profile)).slice(0,250):'';
+ const profile=includeContext&&state.settings.profile?cleanAi(JSON.stringify((({name,focus,goal,style})=>({name,focus,goal,style}))(state.settings.profile))).slice(0,250):'';
  const context=includeContext&&[state.transactions,state.goals,state.tasks,state.wishes].some(x=>x.length)?cleanAi(report(state,false)).slice(0,500):'';
  const actual=resolveAiMode(q,mode,history);
  const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
