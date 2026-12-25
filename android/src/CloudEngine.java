@@ -36,6 +36,8 @@ final class CloudEngine {
         try{
             c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(timeout);
             c.setRequestProperty("Accept","application/json");
+            c.setRequestProperty("User-Agent","m4self/alpha-0.08 (Android)");
+            c.setUseCaches(false);
             if(key!=null)c.setRequestProperty("Authorization","Bearer "+key);
             if(body!=null){byte[] data=body.toString().getBytes(StandardCharsets.UTF_8);c.setRequestMethod("POST");c.setDoOutput(true);c.setFixedLengthStreamingMode(data.length);c.setRequestProperty("Content-Type","application/json");try(OutputStream out=c.getOutputStream()){out.write(data);}}
             int code=c.getResponseCode();
@@ -49,42 +51,60 @@ final class CloudEngine {
     }
     synchronized boolean connect(java.util.function.Consumer<String> open){
         if(authorizing||busy)return false;
+        if(!secret.isEmpty())return true;
         authorizing=true;authMessage="Подключаю…";final long id=++authId;
         new Thread(()->{
-            String err="Не удалось подключить ИИ. Попробуй ещё раз.";
+            String err="Не удалось начать вход. Проверь интернет.";
             try{
                 Reply initial=call(AUTH+"code",null,new JSONObject().put("scope","usage").put("models","text").put("budget",0).put("expiry",30),15000,-1);
                 if(initial.code<200||initial.code>=300)throw new java.io.IOException();
                 String code=initial.json.getString("device_code"),userCode=initial.json.getString("user_code");
                 if(code.length()>500||!userCode.matches("[A-Za-z0-9-]{4,32}"))throw new java.io.IOException();
-                int interval=Math.max(5,Math.min(30,initial.json.optInt("interval",5)));
-                long until=android.os.SystemClock.elapsedRealtime()+Math.min(600,Math.max(30,initial.json.optInt("expires_in",600)))*1000L;
-                synchronized(this){if(id!=authId)return;authMessage="Войди и разреши доступ · лимит 0";}
+                int interval=Math.max(5,Math.min(60,initial.json.optInt("interval",10)));
+                long until=android.os.SystemClock.elapsedRealtime()+Math.min(1800,Math.max(30,initial.json.optInt("expires_in",1800)))*1000L;
+                synchronized(this){if(id!=authId)return;authMessage="Жду разрешение в браузере…";}
                 open.accept("https://enter.pollinations.ai/device?user_code="+userCode);
+                err="Время входа истекло. Отправь сообщение ещё раз.";
+                int failures=0;
                 while(android.os.SystemClock.elapsedRealtime()<until){
                     Thread.sleep(interval*1000L);synchronized(this){if(id!=authId)return;}
-                    Reply token=call(AUTH+"token",null,new JSONObject().put("device_code",code),15000,-1);
-                    if(token.code==200){
-                        String k=token.json.optString("access_token");
-                        if(!valid(k))throw new java.io.IOException();
-                        if(!zeroBudget(k,-1)){err="Укажи лимит расходов 0 при входе.";break;}
+                    Reply token;
+                    try{
+                        token=call(AUTH+"token",null,new JSONObject().put("device_code",code),20000,-1);
+                    }catch(java.io.IOException e){
+                        failures++;interval=Math.min(60,interval+5);
+                        synchronized(this){if(id!=authId)return;authMessage="Восстанавливаю соединение…";}
+                        if(failures>=6){err="Сервис входа не отвечает. Попробуй чуть позже.";break;}
+                        continue;
+                    }
+                    String why=token.json.optString("error");
+                    // Always inspect the OAuth error, even if a gateway returns 200.
+                    if("slow_down".equals(why)){interval=Math.min(60,interval+5);continue;}
+                    if("authorization_pending".equals(why)){
+                        failures=0;synchronized(this){if(id!=authId)return;authMessage="Жду подтверждение входа…";}continue;
+                    }
+                    if("access_denied".equals(why)){err="Вход отменён.";break;}
+                    if("expired_token".equals(why)){err="Время входа истекло. Отправь сообщение ещё раз.";break;}
+                    if("invalid_grant".equals(why)){err="Код входа уже использован или истёк. Отправь сообщение ещё раз.";break;}
+                    if(token.code>=200&&token.code<300&&valid(token.json.optString("access_token"))){
+                        String k=token.json.getString("access_token");
+                        // The device token is single-use. Persist it immediately; each
+                        // inference independently checks zero budget and account balance.
+                        // A failed status request must not destroy a newly issued token.
                         synchronized(this){if(id!=authId)return;if(!vault.write(SLOT,"pollinations:"+k)){err="Не удалось сохранить разрешение.";break;}secret=k;authMessage="";authorizing=false;}
                         return;
                     }
-                    String why=token.json.optString("error");
-                    if("slow_down".equals(why)){interval=Math.min(60,interval+5);continue;}
-                    if("authorization_pending".equals(why))continue;
-                    if("access_denied".equals(why)){err="Вход отменён.";break;}
-                    break;
+                    if(token.code==429||token.code>=500||token.code==408||token.json.length()==0){
+                        failures++;interval=Math.min(60,interval+5);
+                        synchronized(this){if(id!=authId)return;authMessage="Сервис входа не отвечает, повторяю…";}
+                        if(failures>=6){err="Сервис входа не отвечает. Попробуй чуть позже.";break;}
+                        continue;
+                    }
+                    err="Сервис отклонил вход (HTTP "+token.code+"). Отправь сообщение ещё раз.";break;
                 }
             }catch(Exception ignored){}
             synchronized(this){if(id==authId){authorizing=false;authMessage=err;}}
         },"m4self-cloud-auth").start();return true;
-    }
-    private boolean zeroBudget(String key,long id)throws Exception{
-        Reply r=call(API+"/account/key",key,null,12000,id);
-        Object n=r.json.opt("pollenBudget");
-        return r.code==200&&r.json.optBoolean("valid")&&n instanceof Number&&((Number)n).doubleValue()==0.0;
     }
     synchronized long ask(String messages){
         if(busy||authorizing||secret.isEmpty()||messages==null||messages.length()>24000)return -1;
@@ -107,7 +127,11 @@ final class CloudEngine {
         try{
             Reply status=call(API+"/account/key",key,null,12000,id);
             if(status.code==401||status.code==403){synchronized(this){if(id==requestId){secret="";vault.remove(SLOT);}}error="Войди в ИИ ещё раз.";}
-            else if(status.code!=200||!status.json.optBoolean("valid")||!(status.json.opt("pollenBudget") instanceof Number)||status.json.getDouble("pollenBudget")!=0.0)error="ИИ требует разрешение с лимитом 0.";
+            else if(status.code!=200)error="Не удалось проверить разрешение (HTTP "+status.code+"). Попробуй позже.";
+            else if(!status.json.optBoolean("valid")||!(status.json.opt("pollenBudget") instanceof Number)||status.json.getDouble("pollenBudget")!=0.0){
+                synchronized(this){if(id==requestId){secret="";vault.remove(SLOT);}}
+                error="Войди снова с лимитом расходов 0.";
+            }
             else{
                 Reply balance=call(API+"/account/balance",key,null,12000,id);
                 JSONObject account=balance.json.optJSONObject("accountBalance");

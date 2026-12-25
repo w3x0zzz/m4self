@@ -24,7 +24,7 @@ The application interface is currently in Russian and uses the bundled Manrope f
 
 ## Privacy and security
 
-The Android app is designed to work offline. It has no account system, analytics SDK, or server-side storage. Internet permission is used only for an explicitly requested, HTTPS model download from the official model host. All chat inference, planner data and speech remain local; WebView network loads are blocked.
+The planner works offline. Optional cloud chat uses a separate Pollinations account, HTTPS and an encrypted device token. Only messages and explicitly approved aggregate reports are sent; local planner records and diary stay on the device. WebView network loads are blocked. No analytics SDK is included.
 
 Starting with alpha 0.05, planner records and the pre-import recovery copy are encrypted using **AES-256-GCM**, with an app-bound key generated in the Android Keystore. Previous versions' browser storage is moved to the encrypted vault and removed from active WebView storage only after a successful read-back. Errors do not silently create an empty replacement. The optional PIN uses a salted PBKDF2 verifier; PIN-protected screens block ordinary screenshots and recent-app previews, and lock again after a minute away from the app. A short in-session cooldown follows repeated failed unlock attempts.
 
@@ -67,4 +67,4 @@ Maintenance build (alpha 0.08, Android build 14): compact labels and empty state
 - Native private data remain in the encrypted device vault. No personal data or API secrets are included in source or releases.
 
 ### Alpha 0.08 build 16
-Cloud authentication requires an eligible account, a zero budget, no paid balance and available free credit/models. No payment or paid fallback. Provider availability and live authentication are not guaranteed. Integration tests simulate the cloud bridge.
+Cloud authentication requires an eligible account, a zero budget, no paid balance and available free credit/models. No payment or paid fallback. Provider availability and live authentication are not guaranteed. Integration tests simulate the cloud bridge. The device authorization flow retries temporary network failures and saves the issued token before checking access; all generation requests still check the zero-budget and free-model restrictions.
