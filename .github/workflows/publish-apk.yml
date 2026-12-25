@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify the already signed APK
         run: |
-          echo '7bc613c703baec1cd5013140d00dde118f02ad3c9ed097ef82921153e52f9583  downloads/m4self-alpha-0.08.apk' | sha256sum -c
+          echo 'ddcf4001afdd46a007c012c695000292e827795b2ef52c99a253885b7c4f08b7  downloads/m4self-alpha-0.08.apk' | sha256sum -c
           TOOL="$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -1)"
           "$TOOL" verify --verbose --print-certs downloads/m4self-alpha-0.08.apk | tee /tmp/apk-verification.txt
           grep -F 'e70a05e01ca4ae23c40a7c53fd9f762032a7da175127b21db815a4c10c2eeea0' /tmp/apk-verification.txt
@@ -23,7 +23,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="Maintenance build 23: compact 4-column 2-row glass widget, flexible daily plan, savings what-if forecast and password-encrypted backups. Local Qwen and prior data preserved. Tests passed; launcher-specific rendering requires device testing."
+          notes="Maintenance build 24: context-aware local Qwen, m4self feature guide, current planner data, recent conversation and less random sampling. Existing model weights and local data retained."
           gh release view alpha-0.08 >/dev/null
           gh release upload alpha-0.08 downloads/m4self-alpha-0.08.apk --clobber
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/alpha-0.08" -f sha="$GITHUB_SHA" -F force=true >/dev/null
