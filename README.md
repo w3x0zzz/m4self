@@ -68,3 +68,6 @@ Maintenance build (alpha 0.08, Android build 14): compact labels and empty state
 
 ### Alpha 0.08 build 20
 Only Qwen3 1.7B Q4_K_M is offered. The Android app downloads the verified weights once after explicit approval and then runs inference locally. The pending message resumes after installation. No cloud AI, login, API keys, or manual model imports. Model output must be confirmed before saving records. Local model quality, RAM use and speed vary; real Samsung A55 testing remains necessary.
+
+### Alpha 0.08 build 21
+Swipe navigation uses one transform update per animation frame, preserves the header and navigation elements, and uses a short compositor-friendly slide. The bottom navigation retains its metallic appearance without live backdrop blur. Decorative animations do not overlap swipe transitions. Device-specific frame-rate measurements remain pending.

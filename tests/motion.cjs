@@ -44,11 +44,29 @@ const assert=require('node:assert/strict');
   await p.locator('header .wordmark').click();
   await p.waitForTimeout(300);
   const cdp=await p.context().newCDPSession(p);
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:320,y:245}]});
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:200,y:248}]});
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  await p.waitForTimeout(400);
+  // Check real touch moves, compositor-only transforms, stable navigation and cancellation.
+  const touch=async(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'||type==='touchCancel'?[]:[{x,y}]});
+  await p.evaluate(()=>{window.originalNav=document.querySelector('#mobile-nav [data-page="home"]');window.originalHeader=document.querySelector('.topline')});
+  await touch('touchStart',320,245);
+  for(const x of [300,275,250,225,200])await touch('touchMove',x,248);
+  await p.waitForTimeout(40);
+  assert.match(await p.locator('.view-content').evaluate(e=>e.style.transform),/translate3d/);
+  assert.equal(await p.locator('#mobile-nav').evaluate(e=>getComputedStyle(e).backdropFilter),'none');
+  await touch('touchEnd');
+  await p.waitForTimeout(200);
   assert.equal(await p.locator('#main h1').innerText(),'Календарь');
+  assert.equal(await p.evaluate(()=>window.originalNav===document.querySelector('#mobile-nav [data-page="home"]')&&window.originalHeader===document.querySelector('.topline')),true);
+  // A short drag canceled before release must settle without moving to another section.
+  await touch('touchStart',275,245);await touch('touchMove',251,246);await p.waitForTimeout(40);
+  await touch('touchCancel');await p.waitForTimeout(200);
+  assert.equal(await p.locator('#main h1').innerText(),'Календарь');
+  assert.equal(await p.locator('.view-content').evaluate(e=>e.style.transform),'');
+  // Reverse swipe then consecutive tab gestures.
+  await touch('touchStart',80,245);await touch('touchMove',185,248);await touch('touchEnd');await p.waitForTimeout(200);
+  assert.equal(await p.locator('#main h1').innerText(),'Сегодня');
+  await touch('touchStart',320,245);await touch('touchMove',200,248);await touch('touchEnd');await p.waitForTimeout(170);
+  await touch('touchStart',320,245);await touch('touchMove',200,248);await touch('touchEnd');await p.waitForTimeout(170);
+  assert.equal(await p.locator('#main h1').innerText(),'Задачи');
   await p.locator('header .wordmark').click();
   await p.setViewportSize({width:320,height:780});
   for(const name of ['home','calendar','tasks','goals','finance','wishes','study','architecture','work','media','statistics','diary','assistant','profile','settings','more']){

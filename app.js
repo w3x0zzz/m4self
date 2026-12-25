@@ -37,24 +37,28 @@ function persist(){if(!editable){toast('Сохранение отключено.
 function commit(){const ok=persist();render();if(ok)toast('Сохранено')}
 const swipeTabs=['home','calendar','tasks','finance','more'];
 let swipeDirection=0;
-function nav(p,gesture=0){if(page==='assistant'&&p!=='assistant')window.M4selfAndroid?.voiceCancel?.();if(!VIEWS.some(x=>x[0]===p)&&p!=='more')p='home';const from=swipeTabs.indexOf(page),to=swipeTabs.indexOf(p);swipeDirection=gesture||(from>=0&&to>=0?Math.sign(to-from):0);page=p;window.location.hash=p;render();window.scrollTo(0,0)}
+function nav(p,gesture=0){resetSwipe();if(page==='assistant'&&p!=='assistant')window.M4selfAndroid?.voiceCancel?.();if(!VIEWS.some(x=>x[0]===p)&&p!=='more')p='home';const from=swipeTabs.indexOf(page),to=swipeTabs.indexOf(p);swipeDirection=gesture||(from>=0&&to>=0?Math.sign(to-from):0);if(page===p)return;page=p;window.location.hash=p;render(true);window.scrollTo(0,0)}
 function brand(){return '<button type="button" class="wordmark" data-action="nav" data-page="home" aria-label="m4self — на главную"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V9l4-4 4 5 4-5 4 4v10"/></svg></span><span class="brand-name">m4self</span></button>'}
 function applyTheme(value=state.settings.accent){const style=document.documentElement?.style;if(!style)return;const p=accentPalette(value);for(const [k,v] of Object.entries({accent:p.text,purple:p.text,"accent-raw":p.raw,"accent-rgb":p.rgb,"accent-highlight":p.highlight}))style.setProperty("--"+k,v)}
 let lastNavPage=null;
 function navigation(){
  if(lastNavPage===page)return;lastNavPage=page;
  const make=(key,title,i,active=page===key)=>'<button data-action="nav" data-page="'+key+'" class="nav-btn '+(active?'active':'')+'" '+(active?'aria-current="page"':'')+'>'+ico(i)+'<span>'+esc(title)+'</span></button>';
- $('#sidebar').innerHTML=brand()+VIEWS.map(x=>make(...x)).join('');
- const mobile=$('#mobile-nav'), mobileViews=[['home','Главная','home'],['calendar','Календарь','calendar'],['tasks','Задачи','check'],['finance','Финансы','wallet'],['more','Ещё','more']];
- const index=mobileViews.findIndex(x=>x[0]===page), activeIndex=index<0?4:index;
+ const side=$('#sidebar'),mobile=$('#mobile-nav'), mobileViews=[['home','Главная','home'],['calendar','Календарь','calendar'],['tasks','Задачи','check'],['finance','Финансы','wallet'],['more','Ещё','more']];
+ const index=mobileViews.findIndex(x=>x[0]===page),activeIndex=index<0?4:index;
  mobile.style?.setProperty('--nav-index',String(activeIndex));
- mobile.innerHTML=mobileViews.map((x,i)=>make(...x,i===activeIndex)).join('');
+ const update=(el,views,active,markup)=>{
+  const nodes=el.querySelectorAll?.('.nav-btn');
+  if(!nodes||nodes.length!==views.length){el.innerHTML=markup();return}
+  for(const node of nodes){const yes=node.dataset.page===active;if(node.classList.contains('active')===yes)continue;node.classList.toggle('active',yes);if(yes)node.setAttribute('aria-current','page');else node.removeAttribute('aria-current')}
+ };
+ update(side,VIEWS,page,()=>brand()+VIEWS.map(x=>make(...x)).join(''));
+ update(mobile,mobileViews,mobileViews[activeIndex][0],()=>mobileViews.map((x,i)=>make(...x,i===activeIndex)).join(''));
 }
 let lastWidgetJson='',lastPrivateScreen=null;
 function syncWidget(){try{const bridge=window.M4selfAndroid;if(!bridge)return;const privacy=!editable||Boolean(state.settings.pin);if(lastPrivateScreen!==privacy){bridge.privateScreen?.(privacy);lastPrivateScreen=privacy}if(bridge.updateWidget){const json=JSON.stringify(editable?widgetSnapshot(state):{private:true,goals:0,due:{}});if(json!==lastWidgetJson){bridge.updateWidget(json);lastWidgetJson=json}}}catch(e){console.warn('Виджет недоступен',e)}}
-function render(){
- applyTheme();
- syncWidget();
+function render(navigationOnly=false){
+ if(!navigationOnly){applyTheme();syncWidget();}
  navigation();
  if(locked)return;
  const renders={home:renderHome,calendar:renderCalendar,tasks:renderTasks,goals:renderGoals,finance:renderFinance,wishes:renderWishes,study:()=>renderArea('study'),architecture:()=>renderArea('architecture'),work:()=>renderArea('work'),media:()=>renderArea('media'),statistics:renderStatistics,diary:renderDiary,settings:renderSettings,profile:renderProfile,assistant:renderAssistant,more:renderMore};
@@ -62,36 +66,50 @@ function render(){
  const direction=enter?swipeDirection:0;swipeDirection=0;
  renderedPage=page;
  main.classList?.toggle('assistant-screen',page==='assistant');
- main.innerHTML='<header class="topline">'+brand()+row(iconBtn('sparkles','nav','data-page="assistant"','ИИ')+iconBtn('settings','nav','data-page="settings"','Настройки')+profileButton())+'</header>'+(readError?'<p class="warnbox">'+esc(readError)+'</p>':'')+'<div class="view-content'+(enter?' view-enter':'')+(direction===1?' slide-next':direction===-1?' slide-prev':'')+'">'+(renders[page]??renderHome)()+'</div>';
- if(['finance','settings'].includes(page)&&window.M4selfAndroid?.startRates&&editable)refreshRates(false);
+ const content='<div class="view-content'+(enter?' view-enter':'')+(direction===1?' slide-next':direction===-1?' slide-prev':'')+'">'+(renders[page]??renderHome)()+'</div>';
+ const oldView=navigationOnly?main.querySelector?.('.view-content'):null;
+ if(oldView)oldView.outerHTML=content;
+ else main.innerHTML='<header class="topline">'+brand()+row(iconBtn('sparkles','nav','data-page="assistant"','ИИ')+iconBtn('settings','nav','data-page="settings"','Настройки')+profileButton())+'</header>'+(readError?'<p class="warnbox">'+esc(readError)+'</p>':'')+content;
+ if(['finance','settings'].includes(page)&&window.M4selfAndroid?.startRates&&editable){
+  const atPage=page;if(navigationOnly)setTimeout(()=>{if(page===atPage&&!locked)refreshRates(false)},220);else refreshRates(false)
+ }
 }
-// A horizontal drag follows the finger; vertical scroll and input controls remain native.
+// Horizontal gestures are sampled once per display frame; vertical scrolling stays native.
 let touchNav=null,swipeSuppressUntil=0;
-function resetSwipe(){
- const view=touchNav?.view;touchNav=null;
- if(view){view.classList.remove('dragging-view');view.style.removeProperty('--drag-x');}
+function resetSwipe(settle=false){
+ const g=touchNav;touchNav=null;if(!g)return;
+ if(g.frame)cancelAnimationFrame(g.frame);
+ const view=g.view;
+ if(g.horizontal){
+  view.classList.remove('dragging-view');
+  if(settle)view.classList.add('swipe-settle');
+  view.style.removeProperty('transform');
+ }
 }
 main.addEventListener('touchstart',e=>{
+ resetSwipe();
  if(locked||dlg.open||!swipeTabs.includes(page)||e.touches.length!==1||e.target.closest('input,textarea,select,dialog,.pill-row,.plot-wrap,.ai-chat,[contenteditable]'))return;
  const t=e.touches[0],view=$('.view-content');if(!view||t.clientX<22||t.clientX>window.innerWidth-22)return;
- touchNav={x:t.clientX,y:t.clientY,at:Date.now(),view,horizontal:false,dx:0};
+ touchNav={x:t.clientX,y:t.clientY,at:performance.now(),view,horizontal:false,dx:0,offset:0,frame:0,index:swipeTabs.indexOf(page),reduce:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches};
 },{passive:true});
 main.addEventListener('touchmove',e=>{
- const g=touchNav;if(!g||e.touches.length!==1){resetSwipe();return}
+ const g=touchNav;if(!g||e.touches.length!==1){resetSwipe(true);return}
  const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
- if(!g.horizontal){if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)){resetSwipe();return}if(Math.abs(dx)<13||Math.abs(dx)<Math.abs(dy)*1.5)return;g.horizontal=true;g.view.classList.add('dragging-view')}
- if(e.cancelable)e.preventDefault();
- g.dx=dx;const i=swipeTabs.indexOf(page),edge=(i===0&&dx>0)||(i===swipeTabs.length-1&&dx<0);
- g.view.style.setProperty('--drag-x',Math.max(-120,Math.min(120,dx*(edge?.15:.52)))+'px');
-},{passive:false});
+ if(!g.horizontal){if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)){resetSwipe();return}if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(dy)*1.5)return;g.horizontal=true;g.view.classList.remove('view-enter','slide-next','slide-prev','swipe-settle');g.view.classList.add('dragging-view')}
+ g.dx=dx;const edge=(g.index===0&&dx>0)||(g.index===swipeTabs.length-1&&dx<0);
+ g.offset=Math.max(-74,Math.min(74,dx*(edge?.12:.42)));
+ if(!g.reduce&&!g.frame)g.frame=requestAnimationFrame(()=>{
+  g.frame=0;if(touchNav===g)g.view.style.transform='translate3d('+g.offset.toFixed(1)+'px,0,0)';
+ });
+},{passive:true});
 main.addEventListener('touchend',()=>{
  const g=touchNav;if(!g)return;
- const elapsed=Math.max(1,Date.now()-g.at),dir=g.dx<0?1:-1,target=swipeTabs[swipeTabs.indexOf(page)+dir];
+ const elapsed=Math.max(1,performance.now()-g.at),dir=g.dx<0?1:-1,target=swipeTabs[g.index+dir];
  const go=g.horizontal&&target&&(Math.abs(g.dx)>=64||(Math.abs(g.dx)>=32&&Math.abs(g.dx)/elapsed>.45));
- if(g.horizontal)swipeSuppressUntil=Date.now()+350;
- resetSwipe();if(go)nav(target,dir);
+ if(g.horizontal)swipeSuppressUntil=Date.now()+100;
+ resetSwipe(!go);if(go)nav(target,dir);
 },{passive:true});
-main.addEventListener('touchcancel',resetSwipe,{passive:true});
+main.addEventListener('touchcancel',()=>resetSwipe(true),{passive:true});
 function stat(label,value,icon,sub=''){return panel('<div class="row between"><small>'+esc(label)+'</small><div class="stat-icon">'+ico(icon)+'</div></div><div class="stat-value">'+esc(value)+'</div>'+(sub?'<small>'+esc(sub)+'</small>':''))}
 function balance(){const t=totalConverted(state.transactions,state.settings.currency,state.settings.rates);return t}
 let spanDays=7,selectedDay=-1;
@@ -533,7 +551,7 @@ document.addEventListener('submit',async e=>{
 });
 let lastReminder='';
 function remind(){if(locked||!state.settings.notify||lastReminder===today())return;const count=state.tasks.filter(x=>!x.done&&x.due&&x.due<=today()).length;if(count){lastReminder=today();toast('Открытых задач на сегодня и раньше: '+count)}}
-window.addEventListener('hashchange',()=>{if(locked)return;const p=location.hash.slice(1);if(p!==page){page=VIEWS.some(x=>x[0]===p)||p==='more'?p:'home';render();window.scrollTo(0,0)}});
+window.addEventListener('hashchange',()=>{if(locked)return;const p=location.hash.slice(1);if(p!==page){resetSwipe();page=VIEWS.some(x=>x[0]===p)||p==='more'?p:'home';render(true);window.scrollTo(0,0)}});
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e});
 window.m4selfAutoLock=()=>{if(!locked&&state.settings.pin)lock()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenSince=Date.now();return;}if(!locked&&state.settings.pin&&hiddenSince&&Date.now()-hiddenSince>=60000)lock();hiddenSince=0;if(!locked)remind()});

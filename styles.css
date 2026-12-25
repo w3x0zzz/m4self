@@ -208,9 +208,17 @@ dialog[open]::backdrop{animation:backdrop-in 200ms ease both}
 .profile-detail strong,.profile-detail p{overflow-wrap:anywhere;font-size:15px}
 .profile-stats .stat-value{font-size:27px}
 .main{touch-action:pan-y;overflow-x:clip}
-.view-content{--drag-x:0px;transition:transform 180ms cubic-bezier(.2,.8,.2,1)}
-.view-content.dragging-view{animation:none!important;transition:none;transform:translateX(var(--drag-x));will-change:transform}
-.view-enter.slide-next{--page-offset:27px}.view-enter.slide-prev{--page-offset:-27px}
-@keyframes view-in{from{opacity:.68;transform:translateX(var(--page-offset,0px)) scale(.992)}to{opacity:1;transform:none}}
+/* The fixed navigation uses a pre-tinted metallic surface instead of live background blur.
+   Animating content behind a blurred fixed layer forces repeated offscreen rendering. */
+.mobile-nav{background:linear-gradient(160deg,#303136,#17181b 40%,#101114 72%,#292a2e) padding-box,var(--metal-edge) border-box;backdrop-filter:none;-webkit-backdrop-filter:none}
+.view-content{--page-offset:0px}
+.view-content.dragging-view{animation:none!important;transition:none!important;will-change:transform}
+.view-content.swipe-settle{transition:transform 145ms cubic-bezier(.2,.8,.2,1)}
+.view-enter.slide-next{--page-offset:22px}.view-enter.slide-prev{--page-offset:-22px}
+.view-enter.slide-next,.view-enter.slide-prev{animation-name:tab-slide;animation-duration:155ms;animation-timing-function:cubic-bezier(.18,.75,.22,1)}
+@keyframes tab-slide{from{transform:translate3d(var(--page-offset,0px),0,0)}to{transform:none}}
+@keyframes view-in{from{opacity:.88;transform:translate3d(var(--page-offset,0px),0,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+/* No overlapping decorative animations on a horizontal tab transition. */
+.view-enter.slide-next .balance-card::after,.view-enter.slide-prev .balance-card::after,.view-enter.slide-next .hero::after,.view-enter.slide-prev .hero::after,.view-enter.slide-next .progress>div,.view-enter.slide-prev .progress>div{animation:none}
 @media(max-width:350px){.wordmark{font-size:20px}.brand-mark{width:29px}.brand-mark svg{width:23px;height:23px}.topline .row{gap:1px}.topline .icon-btn{width:35px;height:35px}.profile-button{width:34px;height:34px}.profile-card{padding:14px}.profile-identity{gap:12px}.avatar-large,.avatar-edit{width:76px;height:76px}}
 @media(prefers-reduced-motion:reduce){.view-content.dragging-view{transform:none}}
