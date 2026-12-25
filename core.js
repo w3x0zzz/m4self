@@ -23,6 +23,7 @@ const currency=x=>CURRENCY.includes(x);
 export function validate(data){
  if(!isObj(data)||data.version!==SCHEMA||!isObj(data.settings))throw Error('Неподдерживаемый формат резервной копии.');
  const s=data.settings;
+ if(s.autoPlan!==undefined&&typeof s.autoPlan!=='boolean')throw Error('Проверь настройки автосохранения.');
  if(s.profile!=null&&(!isObj(s.profile)||!string(s.profile.name)||s.profile.name.length>60||!Object.hasOwn(AREAS,s.profile.focus)||!string(s.profile.goal)||s.profile.goal.length>300||!['brief','detailed'].includes(s.profile.style)))throw Error('Некорректный локальный профиль.');
  if(s.widgetDetails!==undefined&&typeof s.widgetDetails!=='boolean')throw Error('Некорректная настройка виджета.');
  if(s.accent!==undefined&&!validAccent(s.accent))throw Error('Некорректный акцент.');
@@ -255,4 +256,59 @@ export function recoveryState(storage){
 export function restorePrevious(storage){
  const prior=recoveryState(storage);if(!prior)throw Error('Нет предыдущей копии.');
  storage.setItem(DATA_KEY,JSON.stringify(prior));storage.removeItem(RECOVERY_KEY);return prior;
+}
+
+// Daily closing balances, including activity before the selected period.
+export function balanceSeries(s,n=7,now=new Date()){
+ const start=new Date(now);start.setDate(start.getDate()-n+1);
+ const first=dayKey(start),last=dayKey(now),delta=new Map(),missing=new Set();
+ let opening=0,used=0;
+ for(const t of s.transactions){
+  if(t.date>last)continue;
+  const amount=convert(t.amount,t.currency,s.settings.currency,s.settings.rates);
+  if(amount===null){missing.add(t.currency);continue}
+  used++;const change=t.type==='income'?amount:-amount;
+  if(t.date<first)opening+=change;else delta.set(t.date,(delta.get(t.date)||0)+change);
+ }
+ let value=opening;
+ const points=Array.from({length:n},(_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);const date=dayKey(d);value+=delta.get(date)||0;return {date,value}});
+ return {points,used,missing:[...missing],change:value-opening};
+}
+export function dailyPlan(s,now=new Date()){
+ const date=dayKey(now),clock=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+ const events=s.events.filter(e=>e.date===date&&(!e.time||e.time>=clock)).sort((a,b)=>(a.time||'24').localeCompare(b.time||'24'));
+ const tasks=s.tasks.filter(t=>!t.done&&(!t.due||t.due<=date)).sort((a,b)=>Number(b.priority==='high')-Number(a.priority==='high')||(a.due||'z').localeCompare(b.due||'z'));
+ return {events,tasks};
+}
+export function localSummary(s,question,now=new Date()){
+ const q=question.trim().toLowerCase().replace(/[?!.]+$/,'');
+ if(/^(?:покажи |какой у меня |мой )?(?:баланс|сколько у меня денег|сколько денег у меня)$/.test(q)){
+  const t=totalConverted(s.transactions,s.settings.currency,s.settings.rates);
+  return s.transactions.length?'Баланс — '+moneyText(t.balance,s.settings.currency)+(t.missing.length?' · без '+t.missing.join(', '):''):'Пока нет операций. Добавь доход в «Финансах».';
+ }
+ if(/^сколько (?:у меня )?(?:открытых |осталось )?задач/.test(q)&&!/(сегодня|завтра|вчера|недел|месяц|выполн)/.test(q))return 'Открытых задач — '+s.tasks.filter(t=>!t.done).length+'. Всего — '+s.tasks.length+'.';
+ if(/^(?:составь |покажи |мой )?(?:план на (?:день|сегодня)|что (?:у меня |мне )?(?:на сегодня|сегодня|сегодня делать)|с чего начать)$/.test(q)){
+  const {events,tasks}=dailyPlan(s,now);
+  return [...events.slice(0,4).map(e=>(e.time||'Весь день')+' · '+e.title),...tasks.slice(0,3).map((t,i)=>(i+1)+'. '+t.title)].join('\n')||'На сегодня свободно. Можешь добавить дело или выделить время на цель.';
+ }
+ return null;
+}
+export function safeBatch(input,now=new Date()){
+ const lines=input.trim().split(/[;\n]+/).map(x=>x.trim()).filter(Boolean);
+ if(!lines.length||lines.length>8)return null;
+ const result=lines.map(x=>quickDraft(x,now));
+ return result.every(Boolean)?result:null;
+}
+export function planInsert(s,batch){
+ const added=[];
+ for(const p of batch){
+  if(!['tasks','events'].includes(p.kind))return null;
+  const item={...p.draft,id:uid(),...(p.kind==='tasks'?{done:false}:{})};
+  const key=x=>[x.title.trim().toLowerCase(),x.due||x.date,x.time||''].join('|');
+  if(s[p.kind].some(x=>key(x)===key(item))||added.some(x=>x.kind===p.kind&&key(x.item)===key(item)))return null;
+  added.push({kind:p.kind,item});
+ }
+ const next={...s};
+ for(const k of ['tasks','events'])next[k]=[...s[k],...added.filter(x=>x.kind===k).map(x=>x.item)];
+ validate(next);return {next,added};
 }

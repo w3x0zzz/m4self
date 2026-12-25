@@ -1,4 +1,4 @@
-import {DEFAULT_ACCENT,validAccent,accentPalette,AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,makePin,verifyPin,createStorage,widgetSnapshot,buildAiPrompt,parseAiProposal,quickDraft,resolveAiMode,localAppGuide,weakAiReply,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
+import {balanceSeries,dailyPlan,localSummary,safeBatch,planInsert,DEFAULT_ACCENT,validAccent,accentPalette,AREAS,CURRENCY,uid,dayKey,initial,load,save,validate,convert,totals,totalConverted,goalProgress,wishProgress,monthly,expenseCategories,moneyText,safeUrl,report,calendarICS,makePin,verifyPin,createStorage,widgetSnapshot,buildAiPrompt,parseAiProposal,quickDraft,resolveAiMode,localAppGuide,weakAiReply,displayAiAnswer,backupSummary,importState,recoveryState,restorePrevious} from './core.js';
 const $=s=>document.querySelector(s), main=$('#main'), dlg=$('#modal');
 const storage=createStorage(localStorage,window.M4selfAndroid);
 const nativeVault=typeof window.M4selfAndroid?.vaultRead==='function';
@@ -59,13 +59,47 @@ function render(){
 }
 function stat(label,value,icon,sub=''){return panel('<div class="row between"><small>'+esc(label)+'</small><div class="stat-icon">'+ico(icon)+'</div></div><div class="stat-value">'+esc(value)+'</div>'+(sub?'<small>'+esc(sub)+'</small>':''))}
 function balance(){const t=totalConverted(state.transactions,state.settings.currency,state.settings.rates);return t}
+let spanDays=7,selectedDay=-1;
+function trend(compact=false){
+ const n=compact?7:spanDays,{points,used,missing,change}=balanceSeries(state,n);
+ if(!used)return '';
+ const values=points.map(p=>p.value),min=Math.min(...values),max=Math.max(...values);
+ const coords=values.map((v,i)=>[6+i*308/(n-1),max===min?42:76-68*(v-min)/(max-min)]);
+ const path=coords.map(([x,y],i)=>(i?'L':'M')+x+' '+y).join(' ');
+ const idx=compact||selectedDay<0?n-1:Math.min(selectedDay,n-1),[x,y]=coords[idx];
+ const plot='<svg class="trendplot" viewBox="0 0 320 84" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="tint" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".35"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path d="'+path+' L314 84 L6 84 Z" fill="url(#tint)"/><path d="'+path+'" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" fill="none"/><circle cx="'+x+'" cy="'+y+'" r="4" fill="currentColor" stroke="#151419" stroke-width="2"/></svg>';
+ const diff=(change>0?'+':'')+money(change);
+ if(compact)return '<div class="mini-line">'+plot+'<small>7 дней · '+esc(diff)+'</small></div>';
+ return section('Динамика баланса')+panel(row('<div><small>'+esc(ruDate(points[idx].date))+'</small><h2>'+esc(money(points[idx].value))+'</h2></div><div class="period">'+[7,30,90].map(d=>'<button data-action="span" data-value="'+d+'" aria-pressed="'+(d===n)+'">'+d+'д</button>').join('')+'</div>','between')+
+ '<div class="plot-wrap">'+plot+'<input type="range" min="0" max="'+(n-1)+'" value="'+idx+'" id="trend-day" aria-label="День графика"></div>'+row('<small>Изменение за '+n+' дн.</small><strong>'+esc(diff)+'</strong>','between')+(missing.length?'<small>Без курса · '+esc(missing.join(', '))+'</small>':''));
+}
+function focusCard(){
+ const {events,tasks}=dailyPlan(state),next=events.find(e=>e.time)||tasks[0]||events[0];
+ const title=next?next.title:'Что запланируем?';
+ return '<button class="focus08" data-action="'+(next?'edit':'nav')+'" '+(next?'data-kind="'+(events.includes(next)?'events':'tasks')+'" data-id="'+esc(next.id)+'"':'data-page="assistant"')+'><span class="focus-dot">'+ico(next?'calendar':'sparkles')+'</span><span class="grow"><small>'+esc(next?(next.time||'В фокусе'):'Личный помощник')+'</small><b>'+esc(title)+'</b></span>'+ico('right')+'</button>';
+}
+function autoSwitch(){return '<label class="switch-row auto08"><div><b>Автосохранение дел</b><p class="note">До 8 явных команд за раз, каждая с новой строки. Отмена доступна в этом чате до изменения записей.</p></div><input type="checkbox" data-action="auto-plan" '+(state.settings.autoPlan?'checked':'')+'></label>'}
+function insertBatch(batch){
+ const result=planInsert(state,batch);
+ if(!result)return {text:'Есть повтор. Ничего не добавлено.',local:true};
+ const prev=state;state=result.next;
+ if(!persist()){state=prev;return {text:'Сохранить не удалось.',local:true}}
+ syncWidget();
+ return {text:'Добавлено · '+result.added.length+'\n'+result.added.map(({item:t})=>(t.time?t.time+' · ':'')+t.title+' · '+ruDate(t.due||t.date)).join('\n'),undo:result.added,local:true};
+}
+function localReply(f,question,m){
+ aiChat.push({role:'user',text:question},{role:'assistant',...m});aiChat=aiChat.slice(-16);f.querySelector('[name=question]').value='';
+ if(aiNative())refreshAi();else render();
+ const chat=$('#ai-chat');if(chat)chat.scrollTop=chat.scrollHeight;
+}
+
 function renderHome(){
  const t=balance(), opens=state.tasks.filter(x=>!x.done), upcoming=opens.filter(x=>x.due&&x.due<=today()).sort((a,b)=>a.due.localeCompare(b.due)), ev=state.events.filter(x=>x.date===today()).sort((a,b)=>a.time.localeCompare(b.time));
  const count=state.goals.filter(x=>goalProgress(x)<100).length;
  const quick=(icon,title,sub,p)=>'<button class="home-shortcut" data-action="nav" data-page="'+p+'">'+ico(icon)+'<span class="grow">'+title+'</span><span class="shortcut-count">'+esc(sub)+'</span>'+ico('right')+'</button>';
  return '<div class="home-date">'+esc(dateLong())+'</div>'+heading(state.settings.profile?.name?'Сегодня, '+state.settings.profile.name:'Сегодня','')+
- '<button class="balance-card metal" data-action="nav" data-page="finance" aria-label="Открыть финансы"><div class="row between"><small>Баланс · '+esc(state.settings.currency)+'</small>'+ico('right')+'</div><div class="balance-value">'+esc(money(t.balance))+'</div>'+(t.missing.length?'<p class="note">Не учтены валюты: '+esc(t.missing.join(', '))+'</p>':'')+'</button>'+
- section('На сегодня',iconBtn('plus','add','data-kind="tasks"','Добавить задачу'))+
+ '<button class="balance-card metal" data-action="nav" data-page="finance" aria-label="Открыть финансы"><div class="row between"><small>Баланс · '+esc(state.settings.currency)+'</small>'+ico('right')+'</div><div class="balance-value">'+esc(money(t.balance))+'</div>'+trend(true)+(t.missing.length?'<p class="note">Не учтены валюты: '+esc(t.missing.join(', '))+'</p>':'')+'</button>'+
+ focusCard()+section('На сегодня',iconBtn('plus','add','data-kind="tasks"','Добавить задачу'))+
  (ev.length||upcoming.length?panel(ev.slice(0,4).map(eventRow).join('')+upcoming.slice(0,4).map(taskRow).join('')+((ev.length>4||upcoming.length>4)?linkPage('Все дела','calendar'):'')+'','today-list'):'<div class="today-empty"><span>Нет запланированных дел</span>'+linkPage('Календарь','calendar')+'</div>')+
  '<div class="home-shortcuts">'+quick('check','Задачи',opens.length,'tasks')+quick('target','Цели',count,'goals')+quick('bag','Покупки',state.wishes.length,'wishes')+'</div>';
 }
@@ -97,7 +131,7 @@ function renderFinance(){
  const has=state.transactions.some(x=>x.currency!==base);
  return heading('Финансы','Учёт денег и бюджет.',add('Операцию','transactions'))+
  '<label>Валюта отображения<select id="currency-switch">'+curOpts(base)+'</select></label><div class="section-margin">'+panel('<small>Общий баланс · '+esc(base)+'</small><div class="big">'+esc(money(t.balance))+'</div>'+ (t.missing.length?'<p class="warnbox">Суммы в '+esc(t.missing.join(', '))+' не включены. Укажите курсы в настройках.</p>':'<p class="note">Сумма всех сохранённых операций.</p>')+ (has?'<div class="line"></div>'+CURRENCY.filter(c=>state.transactions.some(x=>x.currency===c)).map(c=>row('<small>'+c+'</small><strong>'+esc(money(raw[c].balance,c))+'</strong>','between')).join(''):'')+ (has?'<button class="link-btn" data-action="nav" data-page="settings">Настройки курсов</button>':''),'hero')+'</div>'+
- section('За месяц')+'<label>Месяц<input type="month" id="finance-month" value="'+esc(financeMonth)+'"></label><div class="grid section-margin">'+stat('Доходы',money(summary.income),'wallet')+stat('Расходы',money(summary.expense),'chart')+'</div>'+
+ trend()+section('За месяц')+'<label>Месяц<input type="month" id="finance-month" value="'+esc(financeMonth)+'"></label><div class="grid section-margin">'+stat('Доходы',money(summary.income),'wallet')+stat('Расходы',money(summary.expense),'chart')+'</div>'+
  section('Операции',add('Добавить','transactions'))+panel(mt.length?mt.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(transactionRow).join(''):empty('wallet','Пока нет операций','Внесите доход или расход.'))+
  section('Месячный бюджет',add('Лимит','budgets','data-month="'+financeMonth+'"'))+(state.budgets.filter(x=>x.month===financeMonth).length?'<div class="stack">'+state.budgets.filter(x=>x.month===financeMonth).map(budgetCard).join('')+'</div>':panel(empty('target','Нет лимитов','Установите лимит по категории расходов.')))+
  section('Категории расходов')+panel(cats.length?cats.map(([n,v])=>'<div class="bar-row">'+row('<small>'+esc(n)+'</small><small>'+esc(money(v))+'</small>','between')+pbar(summary.expense?100*v/summary.expense:0)+'</div>').join(''):empty('chart','Нет расходов в выбранном месяце','Диаграмма появится после записи.'))+
@@ -125,7 +159,7 @@ function renderDiary(){
 function renderStatistics(){
  const done=state.tasks.filter(x=>x.done).length, months=Array.from({length:6},(_,i)=>{const d=new Date();d.setMonth(d.getMonth()-5+i,1);const key=dayKey(d).slice(0,7);return {label:d.toLocaleDateString('ru-RU',{month:'short'}),...totalConverted(monthly(state.transactions,key),state.settings.currency,state.settings.rates)}});
  const max=Math.max(1,...months.flatMap(x=>[x.income,x.expense]));
- return heading('Статистика','Прогресс на основе ваших данных.')+'<div class="grid">'+stat('Выполнено задач',done,'check',state.tasks.length+' всего')+stat('Завершено целей',state.goals.filter(x=>goalProgress(x)===100).length,'target',state.goals.length+' всего')+'</div>'+section('Доходы и расходы · 6 месяцев')+panel(state.transactions.length?'<div class="chart" role="img" aria-label="График доходов и расходов за шесть месяцев">'+months.map(x=>'<div class="chart-col"><div class="chart-bars"><i title="'+esc(money(x.income))+'" style="height:'+100*x.income/max+'%"></i><i class="exp" title="'+esc(money(x.expense))+'" style="height:'+100*x.expense/max+'%"></i></div><small>'+esc(x.label)+'</small></div>').join('')+'</div><div class="row"><span class="chip">Доходы</span><span class="chip neutral">Расходы</span></div><div class="line"></div>'+months.map(x=>row('<small>'+esc(x.label)+'</small><small>'+esc(money(x.income))+' / '+esc(money(x.expense))+'</small>','between')).join(''):empty('chart','Пока нет финансовых данных','Добавьте операции, чтобы увидеть динамику.'))+
+ return heading('Статистика','Прогресс на основе ваших данных.')+'<div class="grid">'+stat('Выполнено задач',done,'check',state.tasks.length+' всего')+stat('Завершено целей',state.goals.filter(x=>goalProgress(x)===100).length,'target',state.goals.length+' всего')+'</div>'+trend()+section('Доходы и расходы · 6 месяцев')+panel(state.transactions.length?'<div class="chart" role="img" aria-label="График доходов и расходов за шесть месяцев">'+months.map(x=>'<div class="chart-col"><div class="chart-bars"><i title="'+esc(money(x.income))+'" style="height:'+100*x.income/max+'%"></i><i class="exp" title="'+esc(money(x.expense))+'" style="height:'+100*x.expense/max+'%"></i></div><small>'+esc(x.label)+'</small></div>').join('')+'</div><div class="row"><span class="chip">Доходы</span><span class="chip neutral">Расходы</span></div><div class="line"></div>'+months.map(x=>row('<small>'+esc(x.label)+'</small><small>'+esc(money(x.income))+' / '+esc(money(x.expense))+'</small>','between')).join(''):empty('chart','Пока нет финансовых данных','Добавьте операции, чтобы увидеть динамику.'))+
  section('По направлениям')+panel(Object.entries(AREAS).map(([k,n])=>{const ts=state.tasks.filter(x=>x.area===k),d=ts.filter(x=>x.done).length;return '<div class="bar-row">'+row('<small>'+esc(n)+'</small><small>'+d+' / '+ts.length+'</small>','between')+pbar(ts.length?d/ts.length*100:0)+'</div>'}).join(''));
 }
 function overview(){
@@ -149,6 +183,8 @@ function collectAi(s){
 }
 function chatMarkup(s){
  const bubbles=aiChat.map((m,i)=>'<div class="ai-bubble '+(m.role==='user'?'ai-user':'ai-bot')+'"><small>'+('user'===m.role?'Ты':m.local?'Быстрая команда':m.guide?'m4self · подсказка':'ИИ')+'</small><div class="ai-text">'+esc(m.text)+'</div>'+
+ (m.undo?'<button class="link-btn" data-action="undo-batch" data-id="'+i+'">Отменить добавление</button>':'')+
+ (m.batch?'<button class="secondary wide" data-action="save-batch" data-id="'+i+'">Добавить все</button>':'')+
  (m.proposal?'<div class="ai-draft"><strong>'+esc(m.proposal.draft.title||'Создать черновик из ответа')+'</strong><p class="note">'+esc(DRAFT_NAMES[m.proposal.kind]||'Черновик')+(m.proposal.kind==='events'?' · '+esc(m.proposal.draft.date)+' '+esc(m.proposal.draft.time):'')+'</p><button class="secondary wide" data-action="ai-apply" data-id="'+i+'">Проверить и добавить</button></div>':'')+'</div>').join('');
  const pending=aiPending?'<div class="ai-bubble ai-bot"><small>ИИ · '+(s.answer?'отвечает':'думает')+'</small><div class="ai-text">'+esc(displayAiAnswer(s.answer,aiPending.question)||s.message||'Загружаю модель…')+'</div></div>':'';
  return bubbles+pending||'<p class="note">Задай вопрос или попроси добавить событие, задачу, цель или покупку. История остаётся в этом сеансе.</p>';
@@ -160,9 +196,10 @@ function aiPanel(){
  return panel('<div class="row between"><div><h3>Личный помощник</h3><p id="ai-model-state" class="note">'+(s.ready?'Работает на устройстве':'Работает без облака')+'</p></div><button class="secondary small-btn" data-action="ai-new">Новый чат</button></div>'+
  '<div id="ai-status" class="note section-margin" role="status">'+esc(s.ready?'Готов к работе':native?'Установи ИИ один раз':'ИИ доступен в Android APK')+'</div>'+
  (native?'<div id="ai-setup" '+(s.ready?'hidden':'')+' class="ai-setup section-margin"><h3>Добавь личного помощника</h3><p class="note">Загрузка один раз. После установки ИИ работает офлайн.</p><button id="ai-install" class="primary wide section-margin" data-action="ai-download" data-value="large">Установить ИИ · 1,28 ГБ</button><button class="secondary wide section-margin" data-action="ai-download" data-value="small">Компактный вариант · 397 МБ</button></div><details id="ai-options" '+(!s.ready?'hidden':'')+' class="section-margin"><summary>Настройки ИИ</summary><p class="note">Компактная модель быстрее, но может ошибаться. Более мощная требует больше памяти.</p><div class="stack section-margin"><button class="secondary wide" data-action="ai-download" data-value="large">Установить более мощный ИИ · 1,28 ГБ</button><button class="secondary wide" data-action="ai-download" data-value="small">Компактный ИИ · 397 МБ</button><button class="secondary wide" data-action="ai-import">Импорт из файла (дополнительно)</button><button class="secondary wide" data-action="ai-remove">Удалить модель</button></div></details>':'')+
+ '<div class="ai-short08">'+['План на день','Сколько у меня задач?','Баланс'].map(q=>btn(q,'summary','data-value="'+q+'"','chip')).join('')+'</div>'+
  '<div id="ai-chat" class="ai-chat section-margin" role="log">'+aiLastMarkup+'</div>'+
- '<form id="ai-form" class="form-grid section-margin"><details class="ai-extra"><summary>Дополнительно</summary><label>Режим<select name="mode" id="ai-mode">'+opt([['auto','Автоматически'],['chat','Диалог'],['event','Событие'],['task','Задача'],['goal','Цель'],['transaction','Финансовая операция'],['wish','Покупка']],aiMode)+'</select></label></details><label class="ai-message-label">Сообщение<textarea name="question" maxlength="600" rows="2" placeholder="Напиши что нужно…" required></textarea></label><div class="ai-composer">'+mic+'<button id="ai-send" type="submit" class="primary" '+(s.busy?'disabled':'')+'>Отправить</button></div><div id="voice-status" class="note" role="status">'+(v.available?'Голос распознаётся на устройстве. Проверь текст перед отправкой.':'Голосовой ввод доступен, если Android поддерживает локальное распознавание.')+'</div><label class="switch-row"><div><b>Использовать данные m4self</b><p class="note">Профиль, финансы, задачи, цели и покупки. Без дневника.</p></div><input name="useContext" id="ai-context" type="checkbox" '+(aiContext?'checked':'')+'></label><button id="ai-stop" type="button" class="secondary wide" data-action="ai-stop" '+(!s.busy?'hidden':'')+'>Остановить</button></form>'+
- '<p class="note section-margin">Без модели доступны только простые команды: «добавь завтра: задача» или «запланируй завтра в 15:00: событие». Любой черновик нужно подтвердить.</p>');
+ '<form id="ai-form" class="form-grid section-margin"><details class="ai-extra"><summary>Дополнительно</summary><label>Режим<select name="mode" id="ai-mode">'+opt([['auto','Автоматически'],['chat','Диалог'],['event','Событие'],['task','Задача'],['goal','Цель'],['transaction','Финансовая операция'],['wish','Покупка']],aiMode)+'</select></label>'+autoSwitch()+'</details><label class="ai-message-label">Сообщение<textarea name="question" maxlength="600" rows="2" placeholder="Напиши что нужно…" required></textarea></label><div class="ai-composer">'+mic+'<button id="ai-send" type="submit" class="primary" '+(s.busy?'disabled':'')+'>Отправить</button></div><div id="voice-status" class="note" role="status">'+(v.available?'Голос распознаётся на устройстве. Проверь текст перед отправкой.':'Голосовой ввод доступен, если Android поддерживает локальное распознавание.')+'</div><label class="switch-row"><div><b>Использовать данные m4self</b><p class="note">Профиль, финансы, задачи, цели и покупки. Без дневника.</p></div><input name="useContext" id="ai-context" type="checkbox" '+(aiContext?'checked':'')+'></label><button id="ai-stop" type="button" class="secondary wide" data-action="ai-stop" '+(!s.busy?'hidden':'')+'>Остановить</button></form>'+
+ '<p class="note section-margin">Пример команды — «Запланируй завтра в 15:00 рисование».</p>');
 }
 function refreshVoice(){
  if(!voiceNative()||page!=='assistant'||locked)return;
@@ -198,10 +235,10 @@ function profileDialog(first=false){
 }
 function renderSettings(){
  const s=state.settings;let prior=null;try{prior=recoveryState(storage)}catch{}
- return heading('Настройки','')+section('Профиль')+panel('<div class="row between"><div><h3>'+esc(s.profile?.name||'Локальный профиль')+'</h3><small>'+esc(s.profile?AREAS[s.profile.focus]:'Не настроен')+'</small></div>'+btn('Изменить','profile','','secondary small-btn')+'</div>')+section('Виджет')+panel('<label class="switch-row"><div><h3>Расписание на виджете</h3><p class="note">Названия и время событий. С PIN остаются скрыты.</p></div><input type="checkbox" id="widget-details" '+(s.widgetDetails?'checked':'')+'></label>')+section('Внешний вид')+themeSettings(s)+section('Валюты')+panel('<label>Основная валюта<select id="currency-switch">'+curOpts(s.currency)+'</select></label><p class="note section-margin">Курсы для сводных сумм — гривен за 1 единицу валюты. Сохраняются вручную. Исходные операции остаются в собственной валюте.</p><form id="rates-form" class="form-grid section-margin">'+field('1 USD в UAH','USD',s.rates.USD??'','number','min="0.000001" step="any"')+field('1 EUR в UAH','EUR',s.rates.EUR??'','number','min="0.000001" step="any"')+'<small>Обновлено: '+esc(s.rateDate||'Не указано')+'</small><button class="primary">Сохранить курсы</button></form>')+
+ return heading('Настройки','')+section('Автоматизация')+panel(autoSwitch())+section('Профиль')+panel('<div class="row between"><div><h3>'+esc(s.profile?.name||'Локальный профиль')+'</h3><small>'+esc(s.profile?AREAS[s.profile.focus]:'Не настроен')+'</small></div>'+btn('Изменить','profile','','secondary small-btn')+'</div>')+section('Виджет')+panel('<label class="switch-row"><div><h3>Расписание на виджете</h3><p class="note">Названия и время событий. С PIN остаются скрыты.</p></div><input type="checkbox" id="widget-details" '+(s.widgetDetails?'checked':'')+'></label>')+section('Внешний вид')+themeSettings(s)+section('Валюты')+panel('<label>Основная валюта<select id="currency-switch">'+curOpts(s.currency)+'</select></label><p class="note section-margin">Курсы для сводных сумм — гривен за 1 единицу валюты. Сохраняются вручную. Исходные операции остаются в собственной валюте.</p><form id="rates-form" class="form-grid section-margin">'+field('1 USD в UAH','USD',s.rates.USD??'','number','min="0.000001" step="any"')+field('1 EUR в UAH','EUR',s.rates.EUR??'','number','min="0.000001" step="any"')+'<small>Обновлено: '+esc(s.rateDate||'Не указано')+'</small><button class="primary">Сохранить курсы</button></form>')+
  section('Конфиденциальность')+panel('<p class="note">'+(nativeVault?'Локальное хранилище: AES-256-GCM, ключ в Android Keystore. Интернет используется только для загрузки проверенной модели; диалоги и данные остаются локально.':'Веб-версия: данные остаются в браузере, но не шифруются самим приложением.')+'</p><div class="line"></div><div class="switch-row"><div><h3>PIN-код</h3><p class="note">Блокировка входа и скрытие экрана в Android.</p></div>'+btn(s.pin?'Изменить':'Включить','pin','','secondary small-btn')+'</div>'+ (s.pin?'<div class="row wrap section-margin">'+btn('Заблокировать','lock','','secondary small-btn')+btn('Убрать PIN','pin-remove','','secondary small-btn')+'</div>':'')+'<div class="line"></div><label class="switch-row"><div><h3>Напоминания в приложении</h3><p class="note">Показывать уведомление об открытых задачах на сегодня, когда приложение открыто. Фоновая доставка не подключена.</p></div><input type="checkbox" id="notify-switch" '+(s.notify?'checked':'')+'></label>')+
  section('Резервная копия')+panel('<p class="note">Данные хранятся в этом браузере. Экспорт JSON не зашифрован. Сделайте резервную копию перед очисткой браузера или сменой устройства. Копия содержит личные записи, поэтому храните её приватно.</p><div class="stack section-margin">'+btn(ico('download')+' Скачать JSON','backup-export','','primary wide')+btn('Восстановить из JSON','backup-import','','secondary wide')+(prior?'<p class="note">Есть локальная копия до последнего импорта.</p>'+btn('Откатить последний импорт','backup-restore-previous','','secondary wide')+btn('Удалить копию до импорта','backup-discard-previous','','secondary wide'):'')+'<input id="import-file" type="file" accept=".json,application/json" hidden></div>')+
- section('Приложение')+panel('<div class="row between"><div><h3>m4self</h3><small>Версия alpha 0.07</small></div>'+labelChip('PWA')+'</div><div class="line"></div><p class="note">В Chrome откройте меню ⋮ → «Установить приложение» или «Добавить на главный экран». После первой загрузки основные функции доступны без сети.</p><div class="section-margin">'+btn('Установить приложение','install','','secondary wide')+'</div>');
+ section('Приложение')+panel('<div class="row between"><div><h3>m4self</h3><small>Версия alpha 0.08</small></div>'+labelChip('PWA')+'</div><div class="line"></div><p class="note">В Chrome откройте меню ⋮ → «Установить приложение» или «Добавить на главный экран». После первой загрузки основные функции доступны без сети.</p><div class="section-margin">'+btn('Установить приложение','install','','secondary wide')+'</div>');
 }
 const labels={tasks:'Задача',goals:'Цель',events:'Событие',transactions:'Операция',budgets:'Лимит',wishes:'Покупка',diary:'Запись'};
 const textarea=(label,name,val='')=>'<label>'+esc(label)+'<textarea name="'+name+'" rows="4">'+esc(val)+'</textarea></label>';
@@ -260,6 +297,14 @@ document.addEventListener('click',async e=>{
  e.preventDefault();const {action,kind,id,value,date,dir}=b.dataset;
  try{
  switch(action){
+ case 'span':spanDays=Number(value);selectedDay=-1;render();break;
+ case 'summary':{const f=$('#ai-form');if(!aiContext){toast('Включи использование данных m4self');break}if(aiPending)break;const field=f.querySelector('[name=question]'),old=field.value;localReply(f,value,{text:localSummary(state,value),local:true});$('#ai-form [name=question]').value=old;break}
+ case 'save-batch':{const m=aiChat[Number(id)];if(m?.batch){aiChat[Number(id)]={role:'assistant',...insertBatch(m.batch)};render()}break}
+ case 'undo-batch':{const m=aiChat[Number(id)];if(!m?.undo)break;
+ if(m.undo.some(({kind,item})=>JSON.stringify(byId(kind,item.id))!==JSON.stringify(item))){toast('Записи уже изменены. Отмена недоступна.');break}
+ const old=state,ids=new Set(m.undo.map(x=>x.item.id));state={...state,tasks:state.tasks.filter(t=>!ids.has(t.id)),events:state.events.filter(t=>!ids.has(t.id))};
+ if(!persist()){state=old;break}delete m.undo;m.text='Добавление отменено.';render();break}
+
  case 'profile':profileDialog();break;
  case 'profile-skip':state.settings.profile={name:'',focus:'personal',goal:'',style:'brief'};if(persist()){dlg.close();nav('assistant')}break;
  case 'voice-start':if(voiceNative())window.M4selfAndroid.voiceStart();break;
@@ -298,6 +343,8 @@ $('#close-modal').addEventListener('click',()=>dlg.close());
 document.addEventListener('input',e=>{if(locked||e.target.id!=='accent-color'||!validAccent(e.target.value))return;applyTheme(e.target.value);const label=$('#accent-hex');if(label)label.textContent=e.target.value.toUpperCase()});
 document.addEventListener('change',async e=>{
  if(locked)return;const el=e.target,{action,id,step}=el.dataset;
+ if(el.id==='trend-day'){selectedDay=Number(el.value);render();return}
+ if(action==='auto-plan'){const old=state.settings.autoPlan;state.settings.autoPlan=el.checked;if(!persist()){state.settings.autoPlan=old;el.checked=!!old}return}
  if(action==='toggle-task'){const t=byId('tasks',id);if(t){t.done=el.checked;commit()}}
  if(action==='toggle-step'){const s=byId('goals',id)?.steps.find(x=>x.id===step);if(s){s.done=el.checked;commit()}}
  if(action==='lesson'){state.lessons=state.lessons.filter(x=>x!==id);if(el.checked)state.lessons.push(id);persist()}
@@ -331,7 +378,13 @@ document.addEventListener('submit',async e=>{
   aiContext=d.has('useContext');aiMode=String(d.get('mode')||'auto');
   const s=aiNative()?readAi():{ready:false,busy:false};
   if(s.busy)return;
-  const command=aiMode==='auto'?quickDraft(question):null;
+  const summary=aiContext&&['auto','chat'].includes(aiMode)?localSummary(state,question):null;
+  if(summary){localReply(f,question,{text:summary,local:true});return}
+  const batch=aiMode==='auto'?safeBatch(question):null;
+  if(batch&&state.settings.autoPlan){localReply(f,question,insertBatch(batch));return}
+  if(batch?.length>1){localReply(f,question,{batch,local:true,text:'Проверь дела перед добавлением\n'+batch.map(({draft:t})=>[ruDate(t.date||t.due),t.time,t.title].filter(Boolean).join(' · ')).join('\n')});return}
+  if(aiMode==='auto'&&/[;\n]/.test(question)&&/^(добавь|запланируй|поставь) /i.test(question)){localReply(f,question,{local:true,text:'Не все строки понятны. Начни каждую с «добавь завтра» или «запланируй завтра в 15:00». До 8 строк.'});return}
+  const command=batch?.[0];
   if(command){aiChat.push({role:'user',text:question},{role:'assistant',text:'Подготовил черновик по указанной команде. Проверь и сохрани.',proposal:command,local:true});aiChat=aiChat.slice(-16);f.querySelector('[name=question]').value='';if(aiNative())refreshAi();else render();return;}
   const guide= ['auto','chat'].includes(aiMode)?localAppGuide(question):null;
   if(guide){aiChat.push({role:'user',text:question},{role:'assistant',text:guide,guide:true});aiChat=aiChat.slice(-16);f.querySelector('[name=question]').value='';if(aiNative())refreshAi();else render();return;}

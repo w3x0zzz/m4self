@@ -51,3 +51,8 @@ For the PWA, open the [web edition](https://w3x0zzz.github.io/m4self/) in Chrome
 ## Current limitations
 
 Active development: manual exchange rates and prices, in-app reminders only, no cloud synchronization, no automatic price monitoring, and no built-in encrypted backup file format. Qwen availability and speed depend on device memory and the imported model. Voice recognition depends on the device’s local Russian speech support. Weather, alarms, cloud profiles, and multiple isolated profiles on one installation are not yet implemented.
+
+
+## Alpha 0.08
+
+The home focus card links to an upcoming event or a priority task. Finance and statistics show daily closing balances over 7, 30 or 90 days. Missing exchange rates are flagged. The assistant calculates task counts, daily plans and balances directly from local records. With optional auto-save enabled, up to eight explicit scheduling commands can be saved together. Duplicate batches are rejected. Session undo is available until records change. Generative model drafts and financial actions still require confirmation.
