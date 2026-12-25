@@ -58,6 +58,7 @@ function render(){
  const renders={home:renderHome,calendar:renderCalendar,tasks:renderTasks,goals:renderGoals,finance:renderFinance,wishes:renderWishes,study:()=>renderArea('study'),architecture:()=>renderArea('architecture'),work:()=>renderArea('work'),media:()=>renderArea('media'),statistics:renderStatistics,diary:renderDiary,settings:renderSettings,assistant:renderAssistant,more:renderMore};
  const enter=renderedPage!==page;
  renderedPage=page;
+ main.classList?.toggle('assistant-screen',page==='assistant');
  main.innerHTML='<header class="topline">'+brand()+row(iconBtn('sparkles','nav','data-page="assistant"','Обзор')+iconBtn('settings','nav','data-page="settings"','Настройки'))+'</header>'+(readError?'<p class="warnbox">'+esc(readError)+'</p>':'')+'<div class="view-content'+(enter?' view-enter':'')+'">'+(renders[page]??renderHome)()+'</div>';
  if(['finance','settings'].includes(page)&&window.M4selfAndroid?.startRates&&editable)refreshRates(false);
 }
@@ -136,7 +137,7 @@ function renderFinance(){
  return heading('Финансы','',add('Операцию','transactions'))+
  '<label>Валюта отображения<select id="currency-switch">'+curOpts(base)+'</select></label><div class="section-margin">'+panel('<small>'+(state.transactions.some(t=>t.bankImport)?'Чистый оборот · ':'Общий баланс · ')+esc(base)+'</small><div class="big">'+esc(money(t.balance))+'</div>'+ (t.missing.length?'<p class="warnbox">Не учтены: '+esc(t.missing.join(', '))+'. Укажи курсы.</p>':'')+ (has?'<div class="line"></div>'+CURRENCY.filter(c=>state.transactions.some(x=>x.currency===c)).map(c=>row('<small>'+c+'</small><strong>'+esc(money(raw[c].balance,c))+'</strong>','between')).join(''):'')+ (has?'<button class="link-btn" data-action="nav" data-page="settings">Настройки курсов</button>':''),'hero')+'</div>'+
  trend()+section('За месяц')+'<label>Месяц<input type="month" id="finance-month" value="'+esc(financeMonth)+'"></label><div class="grid section-margin">'+stat('Доходы',money(summary.income),'wallet')+stat('Расходы',money(summary.expense),'chart')+'</div>'+
- panel('<div class="row between"><div><h3>Выписка банка</h3><small>CSV / XLSX</small></div>'+btn('Импорт','bank-import','','secondary small-btn')+'</div><div class="line"></div>'+exchangeLink()+(state.transactions.some(t=>t.bankImport)?'<p class="note section-margin">Импорт отражает оборот за период, не остаток счёта.</p>':'')+btn('Анализ расходов в ИИ','bank-cloud','','secondary wide section-margin'))+section('Операции',add('Добавить','transactions'))+panel(mt.length?mt.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(transactionRow).join(''):empty('wallet','Нет операций',''))+
+ '<div class="finance-actions08">'+panel('<div class="row between"><div class="grow"><h3>Выписка банка</h3><small>CSV / XLSX</small></div>'+btn('Импорт','bank-import','','secondary small-btn')+'</div>'+(state.transactions.some(t=>t.bankImport)?'<p class="note section-margin">Оборот за период, не остаток счёта.</p>':''),'bank-card08')+'<div class="finance-utilities08"><a class="secondary" href="https://www.google.com/maps/search/?api=1&amp;query=currency%20exchange%20near%20me" rel="noopener noreferrer">Обменники ↗</a>'+btn(ico('sparkles')+' Анализ','bank-cloud','','secondary')+'</div></div>'+section('Операции',add('Добавить','transactions'))+panel(mt.length?mt.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(transactionRow).join(''):empty('wallet','Нет операций',''))+
  section('Месячный бюджет',add('Лимит','budgets','data-month="'+financeMonth+'"'))+(state.budgets.filter(x=>x.month===financeMonth).length?'<div class="stack">'+state.budgets.filter(x=>x.month===financeMonth).map(budgetCard).join('')+'</div>':panel(empty('target','Нет лимитов','')))+
  section('Категории расходов')+panel(cats.length?cats.map(([n,v])=>'<div class="bar-row">'+row('<small>'+esc(n)+'</small><small>'+esc(money(v))+'</small>','between')+pbar(summary.expense?100*v/summary.expense:0)+'</div>').join(''):empty('chart','Нет расходов',''))+
  panel('<details class="fold08"><summary>Финансовая грамотность</summary><div class="stack section-margin">'+LESSONS.map(([id,n,t])=>'<details class="lesson"><summary>'+esc(n)+'</summary><p>'+esc(t)+'</p><label class="row"><input type="checkbox" data-action="lesson" data-id="'+id+'" '+(state.lessons.includes(id)?'checked':'')+'> Прочитано</label></details>').join('')+'</div></details>','fold-panel');
@@ -167,7 +168,7 @@ function renderStatistics(){
  section('По направлениям')+panel(Object.entries(AREAS).map(([k,n])=>{const ts=state.tasks.filter(x=>x.area===k),d=ts.filter(x=>x.done).length;return '<div class="bar-row">'+row('<small>'+esc(n)+'</small><small>'+d+' / '+ts.length+'</small>','between')+pbar(ts.length?d/ts.length*100:0)+'</div>'}).join(''));
 }
 let aiChat=[],aiPending=null,aiContext=true,aiMode='auto',aiLastMarkup='',voiceSeen=0;
-let draftMessage=null;
+let draftMessage=null,queuedCloud=null;
 const DRAFT_NAMES={tasks:'Задача',goals:'Цель',events:'Событие',transactions:'Операция',wishes:'Покупка'};
 function voiceNative(){return typeof window.M4selfAndroid?.voiceStatus==='function'}
 function readVoice(){try{return JSON.parse(window.M4selfAndroid.voiceStatus())}catch{return {available:false}}}
@@ -199,50 +200,58 @@ function startCloud(question,privateTurn=false,display=question){
  aiChat.push({role:'user',text:display,cloudContext:!privateTurn});aiChat=aiChat.slice(-15);
  aiPending={id:request,cloud:true,privateTurn,mode:actual,question:display};return true;
 }
+function sendCloud(question,privateTurn=false,display=question){
+ if(readCloud().ready)return startCloud(question,privateTurn,display);
+ if(!cloudNative()||typeof window.M4selfAndroid?.cloudConnect!=='function'){toast('Облачный ИИ доступен в Android APK.');return false}
+ if(queuedCloud||aiPending)return false;
+ queuedCloud={question,privateTurn,display};
+ if(!window.M4selfAndroid.cloudConnect()){queuedCloud=null;toast('Не удалось начать вход.');return false}
+ return true;
+}
+function advanceCloud(c){
+ if(!queuedCloud)return;
+ if(c.ready&&!c.authorizing){
+  const q=queuedCloud;queuedCloud=null;
+  if(!startCloud(q.question,q.privateTurn,q.display)){aiChat.push({role:'user',text:q.display},{role:'assistant',text:'Не удалось отправить. Попробуй ещё раз.'})}
+ }else if(!c.authorizing&&c.authMessage){
+  const q=queuedCloud;queuedCloud=null;aiChat.push({role:'user',text:q.display},{role:'assistant',text:c.authMessage});aiChat=aiChat.slice(-16)
+ }
+}
 function chatMarkup(s){
- const bubbles=aiChat.map((m,i)=>'<div class="ai-bubble '+(m.role==='user'?'ai-user':'ai-bot')+'"><small>'+('user'===m.role?'Ты':m.local?'Быстрая команда':m.guide?'m4self · подсказка':'ИИ')+'</small><div class="ai-text">'+esc(m.text)+'</div>'+
+ const bubbles=aiChat.map((m,i)=>'<div class="ai-bubble '+(m.role==='user'?'ai-user':'ai-bot')+'"><small>'+('user'===m.role?'Ты':m.local?'m4self':m.guide?'m4self':'ИИ')+'</small><div class="ai-text">'+esc(m.text)+'</div>'+
  (m.undo?'<button class="link-btn" data-action="undo-batch" data-id="'+i+'">Отменить добавление</button>':'')+
  (m.batch?'<button class="secondary wide" data-action="save-batch" data-id="'+i+'">Добавить все</button>':'')+
  (m.proposal?'<div class="ai-draft"><strong>'+esc(m.proposal.draft.title||'Создать черновик из ответа')+'</strong><p class="note">'+esc(DRAFT_NAMES[m.proposal.kind]||'Черновик')+(m.proposal.kind==='events'?' · '+esc(m.proposal.draft.date)+' '+esc(m.proposal.draft.time):'')+'</p><button class="secondary wide" data-action="ai-apply" data-id="'+i+'">Проверить и добавить</button></div>':'')+'</div>').join('');
- const pending=aiPending?'<div class="ai-bubble ai-bot"><small>ИИ · '+(s.answer?'отвечает':'думает')+'</small><div class="ai-text">'+esc(displayAiAnswer(s.answer,aiPending.question)||s.message||'Ожидаю ответ…')+'</div></div>':'';
- return bubbles+pending||'<p class="note">Начни разговор или выбери команду.</p>';
+ const pending=aiPending?'<div class="ai-bubble ai-bot"><div class="ai-text">'+esc(displayAiAnswer(s.answer,aiPending.question)||s.message||'…')+'</div></div>':'';
+ return bubbles+(queuedCloud?'<div class="ai-bubble ai-user"><div class="ai-text">'+esc(queuedCloud.display)+'</div></div><div class="ai-bubble ai-bot"><div class="ai-text">'+esc(s.authMessage||'Подключаю ИИ…')+'</div></div>':pending)||'<div class="chat-empty08">'+ico('sparkles')+'<h2>Чем помочь?</h2></div>';
 }
 function aiPanel(){
- const native=aiNative(), s=native?readAi():{available:false,ready:false,busy:false},c=readCloud();if(native)collectAi(s);collectCloud(c);aiLastMarkup=chatMarkup(aiPending?.cloud?c:s);
+ const c=readCloud();collectCloud(c);aiLastMarkup=chatMarkup(c);
  const v=voiceNative()?readVoice():{available:false};
- const mic='<button id="voice-button" type="button" class="secondary" data-action="voice-start" '+(!v.available?'disabled':'')+' aria-label="Голосовой ввод"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></svg>Голос</button>';
- return panel('<div class="row between"><div><h3>Личный помощник</h3></div><button class="secondary small-btn" data-action="ai-new">Новый чат</button></div>'+
- '<div class="cloud08 section-margin"><div><h3>Облачный ИИ</h3><small id="cloud-state">'+(c.ready?'Подключён · ответы здесь':cloudNative()?'Подключи бесплатный ключ':'Подключение в Android APK')+'</small></div>'+btn(c.ready?'Настроить':'Подключить','cloud','id="cloud-connect"','secondary small-btn')+'</div>'+
- (native?'<details class="fold08 section-margin"><summary>Локальный ИИ</summary><div id="ai-status" class="note section-margin" role="status">'+esc(s.ready?'Готов к работе':'Модель не установлена')+'</div><div id="ai-setup" '+(s.ready?'hidden':'')+' class="stack section-margin"><button id="ai-install" class="secondary wide" data-action="ai-download" data-value="large">Модель · 1,28 ГБ</button><button class="secondary wide" data-action="ai-download" data-value="small">Компактная · 397 МБ</button></div><div id="ai-options" '+(!s.ready?'hidden':'')+' class="stack section-margin"><button class="secondary wide" data-action="ai-remove">Удалить модель</button></div></details>':'')+
- '<div class="ai-short08">'+['План на день','Сколько у меня задач?','Баланс'].map(q=>btn(q,'summary','data-value="'+q+'"','chip')).join('')+'</div>'+
- '<div id="ai-chat" class="ai-chat section-margin" role="log">'+aiLastMarkup+'</div>'+
- '<form id="ai-form" class="form-grid section-margin"><details class="ai-extra"><summary>Дополнительно</summary><label>Режим<select name="mode" id="ai-mode">'+opt([['auto','Автоматически'],['chat','Диалог'],['event','Событие'],['task','Задача'],['goal','Цель'],['transaction','Финансовая операция'],['wish','Покупка']],aiMode)+'</select></label>'+autoSwitch()+'<label class="switch-row"><div><b>Данные m4self</b><p class="note">Без дневника.</p></div><input name="useContext" id="ai-context" type="checkbox" '+(aiContext?'checked':'')+'></label></details><label class="ai-message-label"><span class="sr-only">Сообщение</span><textarea name="question" maxlength="600" rows="2" placeholder="Напиши что нужно…" required></textarea></label><div class="ai-composer">'+mic+'<button id="ai-send" type="submit" class="primary" '+(s.busy||c.busy?'disabled':'')+'>Отправить</button></div><div id="voice-status" class="note" role="status">'+(v.available?'Проверь распознанный текст.':'')+'</div><button id="ai-stop" type="button" class="secondary wide" data-action="ai-stop" '+( !s.busy&&!c.busy?'hidden':'')+'>Остановить</button></form>');
+ const mic='<button id="voice-button" type="button" class="chat-icon08" data-action="voice-start" '+(!v.available?'hidden':'')+' aria-label="Голосовой ввод"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></svg></button>';
+ return '<section class="chat-shell08"><div id="ai-chat" class="ai-chat" role="log">'+aiLastMarkup+'</div>'+
+ '<form id="ai-form" class="chat-form08"><div class="chat-composer08">'+mic+'<label class="ai-message-label"><span class="sr-only">Сообщение</span><textarea name="question" maxlength="600" rows="1" placeholder="Сообщение…" required></textarea></label><button id="ai-send" type="submit" class="chat-send08" aria-label="Отправить" '+(c.busy||c.authorizing||queuedCloud?'disabled':'')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button><button id="ai-stop" type="button" class="chat-send08" data-action="ai-stop" aria-label="Остановить" '+(!c.busy&&!c.authorizing?'hidden':'')+'><svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button></div><div id="voice-status" class="note" role="status" hidden></div></form></section>';
 }
 function refreshVoice(){
  if(!voiceNative()||page!=='assistant'||locked)return;
  const v=readVoice(),status=$('#voice-status'),button=$('#voice-button');
- if(status){const msg=v.message||(v.available?'':'');if(status.textContent!==msg)status.textContent=msg;status.hidden=!msg}
- if(button){button.disabled=!v.available;const action=v.busy?'voice-cancel':'voice-start';if(button.dataset.action!==action){button.dataset.action=action;button.innerHTML=v.busy?'Остановить запись':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></svg>Голос';}}
+ if(status){const msg=v.busy?(v.message||'Слушаю…'):'';if(status.textContent!==msg)status.textContent=msg;status.hidden=!msg}
+ if(button){button.disabled=!v.available;const action=v.busy?'voice-cancel':'voice-start';if(button.dataset.action!==action){button.dataset.action=action;button.setAttribute('aria-label',v.busy?'Остановить запись':'Голосовой ввод');button.innerHTML=v.busy?'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></svg>';}}
  if(!v.busy&&v.text&&Number(v.id)>voiceSeen){
   voiceSeen=Number(v.id);const field=$('#ai-form [name=question]');if(field)field.value=(field.value+(field.value?' ':'')+String(v.text)).slice(0,600);
  }
 }
 function refreshAi(){
- if(locked||page!=='assistant')return;refreshVoice();if(!aiNative())return;const el=$('#ai-status');if(!el)return;
- const s=readAi(),c=readCloud(),wasPending=!!aiPending;collectAi(s);collectCloud(c);const status=$('#cloud-state');if(status)status.textContent=c.ready?'Подключён · ответы здесь':'Подключи бесплатный ключ';const connect=$('#cloud-connect');if(connect){connect.textContent=c.ready?'Настроить':'Подключить';connect.disabled=!!aiPending}
- const setup=$('#ai-setup');if(setup)setup.hidden=!!s.ready;
- const options=$('#ai-options');if(options)options.hidden=!s.ready;
- const install=$('#ai-install');if(install)install.disabled=!!s.busy;
- const modelState=$('#ai-model-state');if(modelState)modelState.textContent=s.ready?'Офлайн':'Локально';
- const statusText=(!s.available?'Движок недоступен на этом устройстве. ':s.ready?'Готов к работе':'Модель не установлена')+(s.message?' · '+s.message:'');if(el.textContent!==statusText)el.textContent=statusText;
- const chat=$('#ai-chat'),markup=chatMarkup(aiPending?.cloud?c:s);
+ if(locked||page!=='assistant')return;refreshVoice();
+ let c=readCloud();const wasPending=!!aiPending||!!queuedCloud;advanceCloud(c);c=readCloud();collectCloud(c);
+ const chat=$('#ai-chat'),markup=chatMarkup(c);
  if(chat&&markup!==aiLastMarkup){const follow=wasPending||!!aiPending||chat.scrollHeight-chat.scrollTop-chat.clientHeight<80;chat.innerHTML=markup;aiLastMarkup=markup;if(follow)chat.scrollTop=chat.scrollHeight;}
- const send=$('#ai-send');if(send)send.disabled=Boolean(s.busy||c.busy);
- const stop=$('#ai-stop');if(stop)stop.hidden=!s.busy&&!c.busy;
+ const send=$('#ai-send'),stop=$('#ai-stop'),working=!!(c.busy||c.authorizing||queuedCloud||aiPending);
+ if(send){send.disabled=working;send.hidden=working}if(stop)stop.hidden=!working;
 }
-function newAiChat(){window.M4selfAndroid?.cloudCancel?.();window.M4selfAndroid?.voiceCancel?.();aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative()){if(readAi().operation!=='download')window.M4selfAndroid.aiClear();refreshAi()}else render()}
-function renderAssistant(){return heading('ИИ','')+aiPanel()+panel('<details class="fold08"><summary>Экспорт отчёта <small>Без дневника по умолчанию</small></summary><div class="stack section-margin">'+btn(ico('download')+' Скачать отчёт','report-export','','secondary wide')+btn('Копировать отчёт','report-copy','','secondary wide')+'</div></details>','fold-panel')}
-if(aiNative())setInterval(refreshAi,800);
+function newAiChat(){window.M4selfAndroid?.cloudCancel?.();window.M4selfAndroid?.voiceCancel?.();aiChat=[];aiPending=null;queuedCloud=null;aiLastMarkup='';refreshAi()}
+function renderAssistant(){return heading('ИИ','',iconBtn('plus','ai-new','','Новый чат'))+aiPanel()}
+if(cloudNative())setInterval(refreshAi,500);
 function renderMore(){return heading('Разделы','')+'<div class="menu-grid">'+VIEWS.filter(x=>!['home','calendar','tasks','finance'].includes(x[0])).map(([k,t,i])=>'<button class="menu-item" data-action="nav" data-page="'+k+'">'+ico(i)+'<span class="grow">'+esc(t)+'</span>'+ico('right')+'</button>').join('')+'</div>'}
 const ACCENTS=[['#B99AF9','Лаванда'],['#8BB9FD','Лёд'],['#67DDBB','Мята'],['#FFA2A6','Роза'],['#ECC18A','Золото'],['#C7CBD1','Серебро']];
 function themeSettings(s){const color=accentPalette(s.accent).raw;return panel('<div class="row between"><div><h3>Акцентный цвет</h3></div><label class="custom-color"><span id="accent-hex">'+esc(color.toUpperCase())+'</span><input id="accent-color" type="color" value="'+esc(color)+'" aria-label="Выбрать свой акцентный цвет"></label></div><div class="swatches">'+ACCENTS.map(([hex,title])=>'<button type="button" class="swatch" style="--swatch:'+hex+'" aria-label="'+title+'" aria-pressed="'+(color.toLowerCase()===hex.toLowerCase())+'" data-action="theme-preset" data-value="'+hex+'"></button>').join('')+'</div>');}
@@ -252,7 +261,7 @@ function profileDialog(first=false){
 }
 function renderSettings(){
  const s=state.settings;let prior=null;try{prior=recoveryState(storage)}catch{}
- return heading('Настройки','')+section('Автоматизация')+panel(autoSwitch())+section('Профиль')+panel('<div class="row between"><div><h3>'+esc(s.profile?.name||'Локальный профиль')+'</h3><small>'+esc(s.profile?AREAS[s.profile.focus]:'Не настроен')+'</small></div>'+btn('Изменить','profile','','secondary small-btn')+'</div>')+section('Виджет')+panel('<label class="switch-row"><div><h3>Расписание на виджете</h3><p class="note">С PIN названия скрыты.</p></div><input type="checkbox" id="widget-details" '+(s.widgetDetails?'checked':'')+'></label>')+section('Внешний вид')+themeSettings(s)+section('Валюты')+ratePanel(s)+
+ return heading('Настройки','')+section('Автоматизация')+panel(autoSwitch())+section('Профиль')+panel('<div class="row between"><div><h3>'+esc(s.profile?.name||'Локальный профиль')+'</h3><small>'+esc(s.profile?AREAS[s.profile.focus]:'Не настроен')+'</small></div>'+btn('Изменить','profile','','secondary small-btn')+'</div>')+section('Виджет')+panel('<label class="switch-row"><div><h3>Расписание на виджете</h3><p class="note">С PIN названия скрыты.</p></div><input type="checkbox" id="widget-details" '+(s.widgetDetails?'checked':'')+'></label>')+section('Внешний вид')+themeSettings(s)+section('Валюты')+ratePanel(s)+section('ИИ')+panel('<div class="row between"><div class="grow"><h3>Облачный доступ</h3><small>'+(readCloud().ready?'Вход выполнен':'Вход при первом сообщении')+'</small></div>'+btn(readCloud().ready?'Выйти':'Войти','cloud-account','','secondary small-btn')+'</div><div class="line"></div>'+btn('Экспорт отчёта','report-export','','secondary wide'))+
  section('Конфиденциальность')+panel('<p class="note">'+(nativeVault?'Данные зашифрованы на устройстве. Курсы загружаются из НБУ. Внешнему ИИ передаются вопросы и явно подтверждённая сводка.':'Веб-версия: данные остаются в браузере, но не шифруются самим приложением.')+'</p><div class="line"></div><div class="switch-row"><div><h3>PIN-код</h3><p class="note">Блокировка входа и скрытие экрана в Android.</p></div>'+btn(s.pin?'Изменить':'Включить','pin','','secondary small-btn')+'</div>'+ (s.pin?'<div class="row wrap section-margin">'+btn('Заблокировать','lock','','secondary small-btn')+btn('Убрать PIN','pin-remove','','secondary small-btn')+'</div>':'')+'<div class="line"></div><label class="switch-row"><div><h3>Напоминания в приложении</h3><p class="note">Только при открытом приложении.</p></div><input type="checkbox" id="notify-switch" '+(s.notify?'checked':'')+'></label>')+
  section('Резервная копия')+panel('<p class="note">JSON содержит личные данные без шифрования. Храни копию приватно.</p><div class="stack section-margin">'+btn(ico('download')+' Скачать JSON','backup-export','','primary wide')+btn('Восстановить из JSON','backup-import','','secondary wide')+(prior?'<p class="note">Есть локальная копия до последнего импорта.</p>'+btn('Откатить последний импорт','backup-restore-previous','','secondary wide')+btn('Удалить копию до импорта','backup-discard-previous','','secondary wide'):'')+'<input id="import-file" type="file" accept=".json,application/json" hidden></div>')+
  panel('<div class="row between"><small>m4self · alpha 0.08</small>'+(!nativeVault?btn('Установить','install','','secondary small-btn'):'')+'</div>','fold-panel');
@@ -310,18 +319,10 @@ async function previewBank(f){
  const t=totals(fresh);showModal('Проверь выписку','<p class="note">Новых: '+fresh.length+' · Повторов: '+(parsed.length-fresh.length)+'. Плюс — приход, минус — расход. Остаток банка не импортируется.</p>'+CURRENCY.filter(c=>fresh.some(x=>x.currency===c)).map(c=>'<div class="row between section-margin"><strong>'+c+'</strong><span>+'+esc(money(t[c].income,c))+' / −'+esc(money(t[c].expense,c))+'</span></div>').join('')+'<div class="line"></div>'+fresh.slice(0,8).map(x=>'<div class="row between section-margin"><div><small>'+esc(x.date)+'</small><div>'+esc(x.title)+'</div></div><strong>'+esc((x.type==='expense'?'−':'+')+money(x.amount,x.currency))+'</strong></div>').join('')+(fresh.length>8?'<small>Показаны первые 8 операций.</small>':'')+(fresh.length?btn('Импортировать · '+fresh.length,'bank-confirm','','primary wide section-margin'):'<p class="note">Нет новых операций.</p>')+btn('Назад','bank-import','','secondary wide section-margin'))
 }
 function cloudDialog(question='',finance=false){
- const c=readCloud();
- if(!c.ready){
-  showModal('Подключение ИИ','<p class="note">TryFlama · бесплатный ключ. Ответы появятся в m4self, без локальной модели. Вопросы обрабатывает внешний сервис; не отправляй личные данные.</p><div class="stack section-margin"><a class="secondary wide exchange08" href="https://ai.tryflama.com/token" rel="noopener noreferrer">Получить ключ ↗</a>'+btn('Ввести ключ','cloud-key','','primary wide')+'<a class="link-btn" href="https://ai.tryflama.com/legal/terms-and-conditions-en.pdf">Условия и конфиденциальность ↗</a></div>');
-  return;
- }
- if(!finance&&!question.trim()){
-  showModal('Облачный ИИ','<p class="note">Подключён TryFlama. Текущий чат отправляется для контекста. Дневник, профиль и операции остаются на устройстве.</p>'+btn('Изменить или удалить ключ','cloud-key','','secondary wide section-margin'));return;
- }
  const prompt=question.trim()+(finance?'\n\n'+cloudFinanceSummary(state):'');
- showModal('Отправить в ИИ','<form id="cloud-form" class="form-grid"><p class="note">Текст будет отправлен в TryFlama. Проверь его; банковские реквизиты и дневник не включены.</p><label>Сообщение<textarea name="prompt" rows="7" maxlength="10000" required>'+esc(prompt)+'</textarea></label><button class="primary wide" type="submit">Отправить в чат</button></form>')
+ showModal('Анализ расходов','<form id="cloud-form" class="form-grid"><p class="note">В ИИ уйдёт только эта сводка. Проверь перед отправкой.</p><label><span class="sr-only">Сообщение</span><textarea name="prompt" rows="7" maxlength="10000" required>'+esc(prompt)+'</textarea></label><button class="primary wide" type="submit">Отправить</button></form>')
 }
-function lock(){window.M4selfAndroid?.cloudCancel?.();pendingBank=null;window.M4selfAndroid?.voiceCancel?.();locked=true;renderedPage=null;aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative())window.M4selfAndroid.aiClear();syncWidget();dlg.close();main.innerHTML='';$('.layout').hidden=true;$('#mobile-nav').hidden=true;$('#lock-screen').hidden=false;$('#unlock-form').reset();$('#unlock-error').textContent='';$('#unlock-form input').focus()}
+function lock(){queuedCloud=null;window.M4selfAndroid?.cloudCancel?.();pendingBank=null;window.M4selfAndroid?.voiceCancel?.();locked=true;renderedPage=null;aiChat=[];aiPending=null;aiLastMarkup='';if(aiNative())window.M4selfAndroid.aiClear();syncWidget();dlg.close();main.innerHTML='';$('.layout').hidden=true;$('#mobile-nav').hidden=true;$('#lock-screen').hidden=false;$('#unlock-form').reset();$('#unlock-error').textContent='';$('#unlock-form input').focus()}
 function unlock(){locked=false;$('.layout').hidden=false;$('#mobile-nav').hidden=false;$('#lock-screen').hidden=true;render();if(editable&&!state.settings.profile&&typeof dlg.showModal==='function')profileDialog(true)}
 function pinDialog(remove=false){formModal(remove?'Отключить PIN':'Настроить PIN',(state.settings.pin?field('Текущий PIN','old','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+(!remove?field('Новый PIN (4–8 цифр)','pin','','password','required inputmode="numeric" pattern="[0-9]{4,8}"')+field('Повторите PIN','repeat','','password','required inputmode="numeric" pattern="[0-9]{4,8}"'):'')+'<p class="note">PIN блокирует интерфейс. Не заменяет пароль телефона.</p>',remove?'pin-remove':'pin')}
 async function editSubmit(form){
@@ -374,14 +375,13 @@ document.addEventListener('click',async e=>{
  case 'rates-refresh':await refreshRates(true);break;
  case 'bank-import':bankDialog();break;
  case 'bank-cloud':cloudDialog('Проанализируй мои доходы и расходы по месяцам. Предложи разумные способы планирования бюджета.',true);break;
- case 'cloud':cloudDialog();break;
- case 'cloud-key':if(cloudNative()&&!aiPending){dlg.close();window.M4selfAndroid.cloudSettings();}else toast('Открой Android APK');break;
+ case 'cloud-account':if(readCloud().ready){if(confirm('Выйти из облачного ИИ?')){window.M4selfAndroid?.cloudDisconnect?.();queuedCloud=null;aiPending=null;aiChat=[];render()}}else if(cloudNative()){window.M4selfAndroid.cloudConnect();toast('Заверши вход в браузере')}else toast('Открой Android APK');break;
  case 'bank-confirm':if(pendingBank&&pendingBank.length){const prior=state;const fresh=newStatementRows(state.transactions,pendingBank);state={...state,transactions:[...state.transactions,...fresh]};try{validate(state);if(!persist()){state=prior;break}}catch(e){state=prior;throw e}pendingBank=null;dlg.close();render();toast('Добавлено: '+fresh.length)}break;
  case 'ai-new':newAiChat();break;
  case 'ai-apply':{const m=aiChat[Number(id)],proposal=m?.proposal;if(proposal){openForm(proposal.kind,'',{draft:proposal.draft});draftMessage=m}break}
  case 'ai-download':if(aiNative()&&!readAi().busy&&confirm('Скачать '+(value==='large'?'1,28 ГБ':'397 МБ')+' через интернет? После этого ИИ работает офлайн.')){window.M4selfAndroid.aiDownload(value);refreshAi()}break;
  case 'ai-import':if(aiNative()&&!readAi().busy)window.M4selfAndroid.aiImport();break;
- case 'ai-stop':if(aiPending?.cloud){window.M4selfAndroid.cloudCancel();aiPending=null;aiChat.push({role:'assistant',text:'Остановлено.'});refreshAi()}else if(aiNative())window.M4selfAndroid.aiStop();break;
+ case 'ai-stop':window.M4selfAndroid?.cloudCancel?.();aiPending=null;queuedCloud=null;aiChat.push({role:'assistant',text:'Остановлено.'});refreshAi();break;
  case 'ai-remove':if(aiNative()&&!readAi().busy&&confirm('Удалить локальный ИИ? Данные планировщика сохранятся.')){window.M4selfAndroid.aiRemove();newAiChat()}break;
  case 'nav':nav(b.dataset.page);break;
  case 'theme-preset':if(validAccent(value)){state.settings.accent=value;commit()}break;
@@ -444,9 +444,8 @@ document.addEventListener('submit',async e=>{
  if(f.id==='ai-form'){
   if(locked)return;
   const d=new FormData(f),question=String(d.get('question')||'').trim().slice(0,600);if(!question)return;
-  aiContext=d.has('useContext');aiMode=String(d.get('mode')||'auto');
-  const s=aiNative()?readAi():{ready:false,busy:false};
-  if(s.busy||readCloud().busy||aiPending)return;
+  aiMode='auto';aiContext=true;
+  if(readCloud().busy||readCloud().authorizing||aiPending||queuedCloud)return;
   const summary=aiContext&&['auto','chat'].includes(aiMode)?localSummary(state,question):null;
   if(summary){localReply(f,question,{text:summary,local:true});return}
   const batch=aiMode==='auto'?safeBatch(question):null;
@@ -455,19 +454,13 @@ document.addEventListener('submit',async e=>{
   if(aiMode==='auto'&&/[;\n]/.test(question)&&/^(добавь|запланируй|поставь) /i.test(question)){localReply(f,question,{local:true,text:'Не все строки понятны. Начни каждую с «добавь завтра» или «запланируй завтра в 15:00». До 8 строк.'});return}
   const command=batch?.[0];
   if(command){aiChat.push({role:'user',text:question},{role:'assistant',text:'Черновик готов.',proposal:command,local:true});aiChat=aiChat.slice(-16);f.querySelector('[name=question]').value='';if(aiNative())refreshAi();else render();return;}
-  const guide= ['auto','chat'].includes(aiMode)?localAppGuide(question):null;
-  if(guide){aiChat.push({role:'user',text:question},{role:'assistant',text:guide,guide:true});aiChat=aiChat.slice(-16);f.querySelector('[name=question]').value='';if(aiNative())refreshAi();else render();return;}
-  if(readCloud().ready){if(startCloud(question)){f.querySelector('[name=question]').value='';refreshAi()}return;}
-  if(!s.ready||!s.available){cloudDialog(question);return;}
-  const actual=resolveAiMode(question,aiMode,aiChat);
-  const prompt=buildAiPrompt(state,question,aiContext,aiChat,actual),request=Number(window.M4selfAndroid.aiAsk(prompt));
-  if(request>0){aiChat.push({role:'user',text:question});aiChat=aiChat.slice(-15);aiPending={id:request,mode:actual,question};f.querySelector('[name=question]').value='';refreshAi()}else toast('Помощник занят. Попробуй чуть позже.');
+  if(sendCloud(question)){f.querySelector('[name=question]').value='';refreshAi()}
   return;
  }
  if(f.id==='edit-form')await editSubmit(f);
  if(f.id==='rates-form'){const d=new FormData(f);state.settings.rates={UAH:1,USD:d.get('USD')?Number(d.get('USD')):null,EUR:d.get('EUR')?Number(d.get('EUR')):null};state.settings.rateDate=(state.settings.rates.USD||state.settings.rates.EUR)?today():'';state.settings.rateSource='manual';commit()}
  if(f.id==='bank-form'){await previewBank(f);return}
- if(f.id==='cloud-form'){const d=new FormData(f),prompt=String(d.get('prompt')||'').trim();if(!prompt)return;if(startCloud(prompt,true,'Анализ сводки')){dlg.close();nav('assistant');refreshAi()}return}
+ if(f.id==='cloud-form'){const d=new FormData(f),prompt=String(d.get('prompt')||'').trim();if(!prompt)return;if(sendCloud(prompt,true,'Анализ сводки')){dlg.close();nav('assistant');refreshAi()}return}
  if(f.id==='report-form'){download('m4self-report-'+today()+'.txt',report(state,new FormData(f).has('withDiary')),'text/plain;charset=utf-8');dlg.close()}
  if(f.id==='unlock-form'){
   if(pinBusy)return;

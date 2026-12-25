@@ -2,7 +2,7 @@
 
 **A private, local-first personal planner for Android.**
 
-A minimal AMOLED interface with liquid-metal accents, a customizable color palette, and short, fluid transitions. Plan your day, manage your goals, and keep track of your money — without an account or a cloud backend.
+A minimal AMOLED interface with liquid-metal accents, a customizable color palette, and short, fluid transitions. Plan your day, manage your goals, and keep track of your money — with local planner storage and an optional cloud assistant.
 
 [Download the latest Android APK](https://github.com/w3x0zzz/m4self/releases) · [Open the web edition](https://w3x0zzz.github.io/m4self/)
 
@@ -15,7 +15,7 @@ A minimal AMOLED interface with liquid-metal accents, a customizable color palet
 - **Wishlist:** priorities, target prices, savings progress, and manual price history.
 - **Focus areas:** studies, exams, architectural drawing, freelance work, content creation, and streaming.
 - **Private journal:** entries stored locally, excluded from AI context and reports by default.
-- **On-device assistant:** optional Qwen3 0.6B or 1.7B, running natively through llama.cpp. The assistant installs a verified model directly on request, and supports optional offline file import. Suggested events, tasks, goals, expenses and wishlist records require explicit confirmation. Simple explicit scheduling commands also work without model weights.
+- **Assistant:** compact in-app cloud chat with first-message browser authorization; no model download or manual API key. Suggested planner changes require confirmation unless explicit reversible scheduling automation is enabled.
 - **Voice input:** Russian on-device Android speech recognition where supported (Android 12+ with the local language pack). Microphone permission is requested only when using voice; the transcript is editable and not sent automatically. No remote speech fallback.
 - **Android widget:** a translucent schedule card with a live clock, date, current/next event and task/goal counts. Event titles are opt-in and all planner details are hidden when a PIN is enabled. The local widget snapshot is encrypted; event refreshes are subject to Android scheduling limits.
 - **Backups:** portable JSON export/import with a recoverable pre-import copy, plus optional text and calendar exports.
@@ -32,7 +32,7 @@ The Android Keystore key is device/app-installation bound. **Deleting app data o
 
 ## Install
 
-1. Download the matching APK, or the APK + Qwen AI ZIP kit, from [Releases](https://github.com/w3x0zzz/m4self/releases). Extract the ZIP before installation.
+1. Download the APK from [Releases](https://github.com/w3x0zzz/m4self/releases).
 2. Open it on an Android 8.0+ ARM64 device. Android may ask whether to allow your browser or file manager to install this app.
 3. Open the assistant and tap “Установить ИИ”; the verified model downloads into private app storage automatically. Existing models remain installed. Optional file import remains available in settings.
 4. When updating a previously signed m4self installation, install over the existing app to preserve data. Do not uninstall just to resolve an update error without first exporting a backup.
@@ -50,7 +50,7 @@ For the PWA, open the [web edition](https://w3x0zzz.github.io/m4self/) in Chrome
 
 ## Current limitations
 
-Active development: manual exchange rates and prices, in-app reminders only, no cloud synchronization, no automatic price monitoring, and no built-in encrypted backup file format. Qwen availability and speed depend on device memory and the imported model. Voice recognition depends on the device’s local Russian speech support. Weather, alarms, cloud profiles, and multiple isolated profiles on one installation are not yet implemented.
+Active development: manual prices, no cloud synchronization or automatic price monitoring, and no encrypted backup-file format. Voice recognition depends on device speech support.
 
 
 ## Alpha 0.08
@@ -63,8 +63,8 @@ Maintenance build (alpha 0.08, Android build 14): compact labels and empty state
 - Android fetches official daily reference rates (UAH/USD/EUR) from the National Bank of Ukraine over HTTPS; the last successful rate is retained when offline. Rates are not cash-exchange quotes.
 - Nearby exchanges open in Google Maps, which manages location permission itself.
 - Import CSV/TSV/XLSX (first sheet) or paste a transaction table from a bank statement. Review signed amounts and currencies before saving; repeated rows are detected by matching transaction fields. Imported movements are not a verified bank account balance. PDF and direct bank sign-in are not supported.
-- For cloud conversation, Android supports the TryFlama chat API using a user-created free key, stored in the native encrypted vault (not in web storage or backups). The response is shown within m4self. Only cloud chat turns are sent as context. Finance summaries are opt-in, reviewed before sending, and contain monthly per-currency totals, not merchant descriptions or diary. The optional local model remains available under a collapsed section.
+- Android cloud chat uses Pollinations device authorization, encrypted token storage, zero-budget authorization, and the official free text model catalog. Planner data stays local; financial summaries are reviewed before sending.
 - Native private data remain in the encrypted device vault. No personal data or API secrets are included in source or releases.
 
 ### Alpha 0.08 build 16
-Cloud chat requires a free account and personal API key from https://ai.tryflama.com/token; no card, API key, or private planner records are included in source or APK. External requests are opt-in and may be retained by the provider under its terms. No automatic financial-data sharing. API availability depends on the provider; no purchase or paid fallback. Provider live authentication needs a user key; integration checks use mocked responses.
+Cloud authentication requires an eligible account, a zero budget, no paid balance and available free credit/models. No payment or paid fallback. Provider availability and live authentication are not guaranteed. Integration tests simulate the cloud bridge.

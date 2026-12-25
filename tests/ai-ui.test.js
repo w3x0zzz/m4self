@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-test('Qwen proposal requires opening and explicitly saving the draft',async()=>{
+test('Cloud proposal requires opening and explicitly saving the draft',async()=>{
  const nodes=new Map();
  const get=sel=>{if(!nodes.has(sel))nodes.set(sel,{innerHTML:'',hidden:true,addEventListener(){}});return nodes.get(sel)};
  const handlers={};let writes=0,stored=null,asked='';
@@ -8,7 +8,7 @@ test('Qwen proposal requires opening and explicitly saving the draft',async()=>{
  globalThis.document={querySelector:get,addEventListener:(k,fn)=>handlers[k]=fn};
  globalThis.setInterval=()=>0;
  globalThis.window={addEventListener(){},location:{hash:''},scrollTo(){},M4selfAndroid:{
-  aiStatus:()=>JSON.stringify(status),aiAsk:prompt=>{asked=prompt;status.requestId=1;status.answer='Готово.\nACTION_JSON:{"type":"task","title":"Тест черновика","area":"study","priority":"normal","due":"","note":""}';return 1},
+  aiStatus:()=>JSON.stringify(status),cloudStatus:()=>JSON.stringify(status), cloudAsk:prompt=>{asked=prompt;status.requestId=1;status.answer='Готово.\nACTION_JSON:{"type":"task","title":"Тест черновика","area":"study","priority":"normal","due":"","note":""}';return 1},
   aiClear(){},updateWidget(){}
  }};
  globalThis.location=window.location;
@@ -16,7 +16,7 @@ test('Qwen proposal requires opening and explicitly saving the draft',async()=>{
  await import('../app.js');
  const click=async dataset=>handlers.click({preventDefault(){},target:{closest:()=>({dataset})}});
  await click({action:'nav',page:'assistant'});
- assert.match(get('#main').innerHTML,/Личный помощник/);
+ assert.match(get('#main').innerHTML,/Сообщение…/);
  const modal=get('#modal');Object.assign(modal,{open:false,showModal(){this.open=true},close(){this.open=false}});
  globalThis.FormData=class {constructor(f){this.f=f}get(k){return this.f.values[k]??null}has(k){return Object.hasOwn(this.f.values,k)}};
  await handlers.submit({preventDefault(){},target:{id:'ai-form',values:{question:'Добавь дело',mode:'task',useContext:'on'},querySelector:()=>({value:''})}});

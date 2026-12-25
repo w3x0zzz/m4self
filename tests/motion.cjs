@@ -24,8 +24,9 @@ const assert=require('node:assert/strict');
   await p.locator('dialog').waitFor({state:'hidden'});
   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('m4self-v1')).events.length),1);
   assert.equal(await p.locator('[data-action="ai-apply"]').count(),0);
-  await p.locator('.ai-extra summary').click();
+  await p.locator('header [data-page="settings"]').click();
   await p.locator('[data-action="auto-plan"]').check();
+  await p.locator('header [data-page="assistant"]').click();
   await p.locator('#ai-form [name=question]').fill('Добавь сегодня: Чтение\nЗапланируй завтра в 16:00: Тренировка');
   await p.locator('#ai-send').click();
   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('m4self-v1')).events.length),2);
@@ -77,8 +78,8 @@ const assert=require('node:assert/strict');
   // Simulate the native cloud bridge; verify in-app rendering, not external navigation.
   const cloudPage=await browser.newPage({viewport:{width:393,height:873},isMobile:true,hasTouch:true});
   await cloudPage.addInitScript(()=>{
-   let result={ready:true,busy:false,requestId:0,answer:'',message:''};
-   window.M4selfAndroid={aiStatus:()=>JSON.stringify({available:true,ready:false,busy:false}),aiClear:()=>{},cloudStatus:()=>JSON.stringify(result),cloudAsk:(raw)=>{window.sentCloud=JSON.parse(raw);result={ready:true,busy:false,requestId:1,answer:'Закон Ома: напряжение равно току, умноженному на сопротивление.',message:''};return 1},cloudCancel:()=>{}};
+   let result={ready:false,busy:false,authorizing:false,requestId:0,answer:'',message:''}; window.connectCount=0;
+   window.M4selfAndroid={aiStatus:()=>JSON.stringify({available:true,ready:false,busy:false}),aiClear:()=>{},cloudStatus:()=>JSON.stringify(result),cloudConnect:()=>{window.connectCount++;result.authorizing=true;setTimeout(()=>{result.ready=true;result.authorizing=false},150);return true},cloudAsk:(raw)=>{window.sentCloud=JSON.parse(raw);result={ready:true,busy:false,requestId:1,answer:'Закон Ома: напряжение равно току, умноженному на сопротивление.',message:''};return 1},cloudCancel:()=>{}};
   });
   await cloudPage.goto(process.env.APP_URL||'http://127.0.0.1:8765/');
   await cloudPage.locator('#profile-form [name=name]').fill('Private Test Name');
@@ -89,6 +90,12 @@ const assert=require('node:assert/strict');
   await cloudPage.getByText('Закон Ома: напряжение равно току, умноженному на сопротивление.',{exact:true}).waitFor();
   assert.doesNotMatch(JSON.stringify(await cloudPage.evaluate(()=>window.sentCloud)),/Private Test Name/);
   assert.match(cloudPage.url(),/#assistant$/);
+  assert.equal(await cloudPage.evaluate(()=>window.connectCount),1);
+  assert.equal(await cloudPage.locator('.cloud08,.ai-extra,.ai-setup').count(),0);
+  await cloudPage.setViewportSize({width:320,height:780});
+  assert.ok((await cloudPage.locator('.chat-composer08').boundingBox()).y+(await cloudPage.locator('.chat-composer08').boundingBox()).height <= (await cloudPage.locator('#mobile-nav').boundingBox()).y+1);
+  await cloudPage.locator('#mobile-nav [data-page="finance"]').click();
+  assert.ok(await cloudPage.locator('.finance-actions08').evaluate(e=>e.getBoundingClientRect().top-e.previousElementSibling.getBoundingClientRect().bottom>=10));
   await cloudPage.close();
   console.log('PASS: Chrome mobile page motion, selection indicator, logo, saves, dialogs, reduced motion, PIN verification, local onboarding and confirmed event draft');
  }finally{await browser.close()}

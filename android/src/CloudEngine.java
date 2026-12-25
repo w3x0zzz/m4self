@@ -9,31 +9,85 @@ import java.nio.charset.StandardCharsets;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Opt-in, user-owned token. Only one fixed HTTPS destination; no credential in WebView storage. */
+/** Device authorization, encrypted user token, zero-budget official free text models only. */
 final class CloudEngine {
     private static final String SLOT=LocalVault.CLOUD;
-    private static final String MODEL="deepseek-v4.1-flash-1017";
+    private static final String AUTH="https://enter.pollinations.ai/api/device/";
+    private static final String API="https://gen.pollinations.ai";
     private final LocalVault vault;
-    private String secret="",answer="",message="";
-    private boolean busy=false;
-    private long requestId=0;
+    private String secret="",answer="",message="",authMessage="";
+    private boolean busy=false,authorizing=false;
+    private long requestId=0,authId=0;
     private HttpURLConnection connection;
     CloudEngine(LocalVault vault) {
         this.vault=vault;
-        try { JSONObject r=new JSONObject(vault.read(SLOT)); if(r.optBoolean("ok")&&!r.isNull("value")){String k=r.optString("value");if(valid(k))secret=k;} }catch(Exception ignored){}
+        try { JSONObject r=new JSONObject(vault.read(SLOT)); if(r.optBoolean("ok")&&!r.isNull("value")){String k=r.optString("value");if(k.startsWith("pollinations:")&&valid(k.substring(12)))secret=k.substring(12);} }catch(Exception ignored){}
     }
-    private static boolean valid(String k){return k!=null&&k.matches("tf_sk_[A-Za-z0-9_-]{8,240}");}
-    synchronized boolean setKey(String k){
-        if(!valid(k)||!vault.write(SLOT,k))return false;
-        cancel();secret=k;return true;
-    }
+    private static boolean valid(String k){return k!=null&&k.matches("sk_[A-Za-z0-9_-]{8,500}");}
     synchronized boolean removeKey(){cancel();if(!vault.remove(SLOT))return false;secret="";return true;}
     synchronized String state(){
-        try{return new JSONObject().put("ready",!secret.isEmpty()).put("busy",busy).put("requestId",requestId).put("answer",answer).put("message",message).toString();}
+        try{return new JSONObject().put("ready",!secret.isEmpty()).put("busy",busy).put("authorizing",authorizing).put("authMessage",authMessage).put("requestId",requestId).put("answer",answer).put("message",message).toString();}
         catch(Exception e){return "{}";}
     }
+    private static final class Reply { final int code; final JSONObject json; Reply(int code,JSONObject json){this.code=code;this.json=json;} }
+    private Reply call(String url,String key,JSONObject body,int timeout,long id)throws Exception{
+        HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
+        if(id>=0){synchronized(this){if(id!=requestId){c.disconnect();throw new java.io.IOException();}connection=c;}}
+        try{
+            c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(timeout);
+            c.setRequestProperty("Accept","application/json");
+            if(key!=null)c.setRequestProperty("Authorization","Bearer "+key);
+            if(body!=null){byte[] data=body.toString().getBytes(StandardCharsets.UTF_8);c.setRequestMethod("POST");c.setDoOutput(true);c.setFixedLengthStreamingMode(data.length);c.setRequestProperty("Content-Type","application/json");try(OutputStream out=c.getOutputStream()){out.write(data);}}
+            int code=c.getResponseCode();
+            InputStream stream=code>=200&&code<300?c.getInputStream():c.getErrorStream();
+            if(stream==null)return new Reply(code,new JSONObject());
+            try(InputStream in=stream;ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>524288)throw new java.io.IOException();out.write(b,0,n);}
+                try{return new Reply(code,new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8)));}catch(Exception e){return new Reply(code,new JSONObject());}
+            }
+        }finally{c.disconnect();synchronized(this){if(connection==c)connection=null;}}
+    }
+    synchronized boolean connect(java.util.function.Consumer<String> open){
+        if(authorizing||busy)return false;
+        authorizing=true;authMessage="Подключаю…";final long id=++authId;
+        new Thread(()->{
+            String err="Не удалось подключить ИИ. Попробуй ещё раз.";
+            try{
+                Reply initial=call(AUTH+"code",null,new JSONObject().put("scope","usage").put("models","text").put("budget",0).put("expiry",30),15000,-1);
+                if(initial.code<200||initial.code>=300)throw new java.io.IOException();
+                String code=initial.json.getString("device_code"),userCode=initial.json.getString("user_code");
+                if(code.length()>500||!userCode.matches("[A-Za-z0-9-]{4,32}"))throw new java.io.IOException();
+                int interval=Math.max(5,Math.min(30,initial.json.optInt("interval",5)));
+                long until=android.os.SystemClock.elapsedRealtime()+Math.min(600,Math.max(30,initial.json.optInt("expires_in",600)))*1000L;
+                synchronized(this){if(id!=authId)return;authMessage="Войди и разреши доступ · лимит 0";}
+                open.accept("https://enter.pollinations.ai/device?user_code="+userCode);
+                while(android.os.SystemClock.elapsedRealtime()<until){
+                    Thread.sleep(interval*1000L);synchronized(this){if(id!=authId)return;}
+                    Reply token=call(AUTH+"token",null,new JSONObject().put("device_code",code),15000,-1);
+                    if(token.code==200){
+                        String k=token.json.optString("access_token");
+                        if(!valid(k))throw new java.io.IOException();
+                        if(!zeroBudget(k,-1)){err="Укажи лимит расходов 0 при входе.";break;}
+                        synchronized(this){if(id!=authId)return;if(!vault.write(SLOT,"pollinations:"+k)){err="Не удалось сохранить разрешение.";break;}secret=k;authMessage="";authorizing=false;}
+                        return;
+                    }
+                    String why=token.json.optString("error");
+                    if("slow_down".equals(why)){interval=Math.min(60,interval+5);continue;}
+                    if("authorization_pending".equals(why))continue;
+                    if("access_denied".equals(why)){err="Вход отменён.";break;}
+                    break;
+                }
+            }catch(Exception ignored){}
+            synchronized(this){if(id==authId){authorizing=false;authMessage=err;}}
+        },"m4self-cloud-auth").start();return true;
+    }
+    private boolean zeroBudget(String key,long id)throws Exception{
+        Reply r=call(API+"/account/key",key,null,12000,id);
+        Object n=r.json.opt("pollenBudget");
+        return r.code==200&&r.json.optBoolean("valid")&&n instanceof Number&&((Number)n).doubleValue()==0.0;
+    }
     synchronized long ask(String messages){
-        if(busy||secret.isEmpty()||messages==null||messages.length()>24000)return -1;
+        if(busy||authorizing||secret.isEmpty()||messages==null||messages.length()>24000)return -1;
         final JSONArray input;
         try {
             input=new JSONArray(messages);
@@ -45,40 +99,39 @@ final class CloudEngine {
             }
             if(!"user".equals(input.getJSONObject(input.length()-1).getString("role")))return -1;
         }catch(Exception e){return -1;}
-        busy=true; answer="";message="Отправляю запрос…";
-        final long id=++requestId; final String key=secret;
-        new Thread(()->request(id,key,input),"m4self-cloud").start();
-        return id;
+        busy=true;answer="";message="";final long id=++requestId;final String key=secret;
+        new Thread(()->request(id,key,input),"m4self-cloud").start();return id;
     }
     private void request(long id,String key,JSONArray messages){
-        HttpURLConnection c=null; String text="",error="";
+        String text="",error="";
         try{
-            byte[] body=new JSONObject().put("model",MODEL).put("messages",messages).put("stream",false).put("max_tokens",900).toString().getBytes(StandardCharsets.UTF_8);
-            c=(HttpURLConnection)new URL("https://ai.tryflama.com/v1/chat/completions").openConnection();
-            synchronized(this){if(id!=requestId)return;connection=c;}
-            c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(60000);
-            c.setRequestMethod("POST");c.setDoOutput(true);c.setFixedLengthStreamingMode(body.length);
-            c.setRequestProperty("Authorization","Bearer "+key);c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Accept","application/json");
-            try(OutputStream out=c.getOutputStream()){out.write(body);}
-            int code=c.getResponseCode();
-            if(code==401||code==403)error="Ключ отклонён. Проверь подключение.";
-            else if(code==429)error="Лимит облачного ИИ. Попробуй позже.";
-            else if(code==402)error="Бесплатный доступ недоступен. Оплата не выполнена.";
-            else if(code!=200)error="Сервис ИИ недоступен (HTTP "+code+").";
-            else {
-                try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                    byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>262144)throw new java.io.IOException();out.write(b,0,n);}
-                    JSONObject obj=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
-                    text=obj.getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content","").trim();
-                    if(text.isEmpty()||"null".equals(text))error="ИИ вернул пустой ответ. Попробуй ещё раз.";
-                    else if(text.length()>16000)text=text.substring(0,16000);
+            Reply status=call(API+"/account/key",key,null,12000,id);
+            if(status.code==401||status.code==403){synchronized(this){if(id==requestId){secret="";vault.remove(SLOT);}}error="Войди в ИИ ещё раз.";}
+            else if(status.code!=200||!status.json.optBoolean("valid")||!(status.json.opt("pollenBudget") instanceof Number)||status.json.getDouble("pollenBudget")!=0.0)error="ИИ требует разрешение с лимитом 0.";
+            else{
+                Reply balance=call(API+"/account/balance",key,null,12000,id);
+                JSONObject account=balance.json.optJSONObject("accountBalance");
+                if(balance.code!=200||account==null||!(account.opt("paid") instanceof Number)||account.getDouble("paid")!=0||!(account.opt("tier") instanceof Number)||account.getDouble("tier")<=0){
+                    synchronized(this){if(id==requestId){busy=false;answer="";message="Бесплатный доступ недоступен. Оплата отключена.";}}return;
+                }
+                Reply catalog=call(API+"/v1/models?source=official&category=text&free=true&agent=false",key,null,15000,id);
+                JSONArray models=catalog.json.optJSONArray("data");
+                String model="";
+                if(catalog.code==200&&models!=null){
+                    for(int i=0;i<models.length();i++){JSONObject m=models.optJSONObject(i);if(m==null)continue;String candidate=m.optString("id");if(candidate.matches("[A-Za-z0-9._:/-]{1,160}")){if(model.isEmpty())model=candidate;if(candidate.toLowerCase(java.util.Locale.ROOT).contains("qwen")||candidate.toLowerCase(java.util.Locale.ROOT).contains("deepseek")){model=candidate;break;}}}
+                }
+                if(model.isEmpty())error="Бесплатная модель сейчас недоступна.";
+                else{
+                    Reply r=call(API+"/v1/chat/completions",key,new JSONObject().put("model",model).put("messages",messages).put("stream",false).put("max_tokens",900),60000,id);
+                    if(r.code==401||r.code==403){synchronized(this){if(id==requestId){secret="";vault.remove(SLOT);}}error="Требуется повторный вход.";}
+                    else if(r.code==429)error="Лимит ИИ. Попробуй позже.";
+                    else if(r.code==402)error="Бесплатный доступ закончился. Оплата отключена.";
+                    else if(r.code!=200)error="ИИ временно недоступен.";
+                    else {text=r.json.getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content","").trim();if(text.isEmpty()||"null".equals(text))error="Попробуй ещё раз.";else if(text.length()>16000)text=text.substring(0,16000);}
                 }
             }
-        }catch(Exception ex){error="Не удалось связаться с облачным ИИ. Проверь интернет.";}
-        finally{
-            if(c!=null)c.disconnect();
-            synchronized(this){if(id==requestId){connection=null;busy=false;answer=text;message=error;}}
-        }
+        }catch(Exception ex){error="Не удалось связаться с ИИ. Проверь интернет.";}
+        synchronized(this){if(id==requestId){busy=false;answer=text;message=error;}}
     }
-    synchronized void cancel(){requestId++;busy=false;answer="";message="";if(connection!=null){connection.disconnect();connection=null;}}
+    synchronized void cancel(){requestId++;authId++;authorizing=false;authMessage="";busy=false;answer="";message="";if(connection!=null){connection.disconnect();connection=null;}}
 }
