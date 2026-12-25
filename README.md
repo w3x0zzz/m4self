@@ -2,7 +2,7 @@
 
 **A private, local-first personal planner for Android.**
 
-A minimal AMOLED interface with liquid-metal accents, a customizable color palette, horizontal touch gestures and short, fluid transitions. Plan your day, manage your goals, and keep track of your money — with local planner storage and an optional cloud assistant.
+A minimal AMOLED interface with liquid-metal accents, a customizable color palette, horizontal touch gestures and short, fluid transitions. Plan your day, manage your goals, and keep track of your money — with local planner storage and an offline assistant.
 
 [Download the latest Android APK](https://github.com/w3x0zzz/m4self/releases) · [Open the web edition](https://w3x0zzz.github.io/m4self/)
 
@@ -15,7 +15,7 @@ A minimal AMOLED interface with liquid-metal accents, a customizable color palet
 - **Wishlist:** priorities, target prices, savings progress, and manual price history.
 - **Focus areas:** studies, exams, architectural drawing, freelance work, content creation, and streaming.
 - **Private journal:** entries stored locally, excluded from AI context and reports by default.
-- **Assistant:** compact in-app cloud chat with first-message browser authorization; no model download or manual API key. Suggested planner changes require confirmation unless explicit reversible scheduling automation is enabled.
+- **Assistant:** compact offline chat with Qwen3 1.7B Q4_K_M; a one-time verified 1.28 GB download, no account or API key. Suggested planner changes require confirmation unless explicit reversible scheduling automation is enabled.
 - **Local profile:** personal details, progress overview, a device-stored avatar cropped and re-encoded as a small JPEG, and immediate access to settings. Profile photos are never sent to the assistant.
 - **Voice input:** Russian on-device Android speech recognition where supported (Android 12+ with the local language pack). Microphone permission is requested only when using voice; the transcript is editable and not sent automatically. No remote speech fallback.
 - **Android widget:** a translucent schedule card with a live clock, date, current/next event and task/goal counts. Event titles are opt-in and all planner details are hidden when a PIN is enabled. The local widget snapshot is encrypted; event refreshes are subject to Android scheduling limits.
@@ -25,7 +25,7 @@ The application interface is currently in Russian and uses the bundled Manrope f
 
 ## Privacy and security
 
-The planner works offline. Optional cloud chat uses a separate Pollinations account, HTTPS and an encrypted device token. Only messages and explicitly approved aggregate reports are sent; local planner records and diary stay on the device. WebView network loads are blocked. No analytics SDK is included.
+The planner and assistant work offline after the model download. No cloud inference endpoint or account authentication is included. Chat, planner data and diary stay on the device. Legacy cloud tokens are removed locally during upgrade. WebView network loads are blocked. No analytics SDK is included.
 
 Starting with alpha 0.05, planner records and the pre-import recovery copy are encrypted using **AES-256-GCM**, with an app-bound key generated in the Android Keystore. Previous versions' browser storage is moved to the encrypted vault and removed from active WebView storage only after a successful read-back. Errors do not silently create an empty replacement. The optional PIN uses a salted PBKDF2 verifier; PIN-protected screens block ordinary screenshots and recent-app previews, and lock again after a minute away from the app. A short in-session cooldown follows repeated failed unlock attempts.
 
@@ -35,7 +35,7 @@ The Android Keystore key is device/app-installation bound. **Deleting app data o
 
 1. Download the APK from [Releases](https://github.com/w3x0zzz/m4self/releases).
 2. Open it on an Android 8.0+ ARM64 device. Android may ask whether to allow your browser or file manager to install this app.
-3. Open the assistant and tap “Установить ИИ”; the verified model downloads into private app storage automatically. Existing models remain installed. Optional file import remains available in settings.
+3. Open the assistant and send a message. The assistant offers a one-time, checksum-verified local model download (1.28 GB); the pending message resumes after installation. No manual model file is needed.
 4. When updating a previously signed m4self installation, install over the existing app to preserve data. Do not uninstall just to resolve an update error without first exporting a backup.
 
 For the PWA, open the [web edition](https://w3x0zzz.github.io/m4self/) in Chrome and use its install/add-to-home-screen option. The two editions have separate local storage.
@@ -64,8 +64,7 @@ Maintenance build (alpha 0.08, Android build 14): compact labels and empty state
 - Android fetches official daily reference rates (UAH/USD/EUR) from the National Bank of Ukraine over HTTPS; the last successful rate is retained when offline. Rates are not cash-exchange quotes.
 - Nearby exchanges open in Google Maps, which manages location permission itself.
 - Import CSV/TSV/XLSX (first sheet) or paste a transaction table from a bank statement. Review signed amounts and currencies before saving; repeated rows are detected by matching transaction fields. Imported movements are not a verified bank account balance. PDF and direct bank sign-in are not supported.
-- Android cloud chat uses Pollinations device authorization, encrypted token storage, zero-budget authorization, and the official free text model catalog. Planner data stays local; financial summaries are reviewed before sending.
 - Native private data remain in the encrypted device vault. No personal data or API secrets are included in source or releases.
 
-### Alpha 0.08 build 16
-Cloud authentication requires an eligible account, a zero budget, no paid balance and available free credit/models. No payment or paid fallback. Provider availability and live authentication are not guaranteed. Integration tests simulate the cloud bridge. The device authorization flow retries temporary network failures and saves the issued token before checking access; all generation requests still check the zero-budget and free-model restrictions.
+### Alpha 0.08 build 20
+Only Qwen3 1.7B Q4_K_M is offered. The Android app downloads the verified weights once after explicit approval and then runs inference locally. The pending message resumes after installation. No cloud AI, login, API keys, or manual model imports. Model output must be confirmed before saving records. Local model quality, RAM use and speed vary; real Samsung A55 testing remains necessary.

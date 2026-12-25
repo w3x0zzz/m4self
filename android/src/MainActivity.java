@@ -32,14 +32,13 @@ import java.util.Set;
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String ROOT = "https://" + HOST + "/";
-    private static final int PICK = 21, SAVE = 22, MODEL_PICK = 23, MIC_PERMISSION = 24;
+    private static final int PICK = 21, SAVE = 22, MIC_PERMISSION = 24;
     private static final Set<String> FILES = new HashSet<>(Arrays.asList(
         "index.html","styles.css","app.js","core.js","manifest.webmanifest","sw.js",
         "fonts/Manrope.ttf","icons/icon.svg","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png"));
     private WebView web;
     private AiEngine ai;
     private LocalVault vault;
-    private CloudEngine cloud;
     private VoiceInput voice;
     private ValueCallback<Uri[]> picker;
     private String pendingExport;
@@ -84,7 +83,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         ai = new AiEngine(this);
         vault = new LocalVault(this);
-        cloud = new CloudEngine(vault);
+        vault.remove(LocalVault.CLOUD); // Remove legacy cloud credentials on upgrade.
         voice = new VoiceInput(this);
         // Until the trusted local UI has loaded its privacy preference, hide window snapshots.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -191,26 +190,9 @@ public final class MainActivity extends Activity {
             try {return new org.json.JSONObject().put("busy",ratesBusy).put("body",ratesBody).put("error",ratesError).toString();}
             catch(Exception e){return "{}";}
         }
-        @JavascriptInterface public String cloudStatus(){return cloud.state();}
-        @JavascriptInterface public long cloudAsk(String messages){return cloud.ask(messages);}
-        @JavascriptInterface public void cloudCancel(){cloud.cancel();}
-        @JavascriptInterface public boolean cloudConnect(){
-            return cloud.connect(url->runOnUiThread(()->external(Uri.parse(url))));
-        }
-        @JavascriptInterface public boolean cloudDisconnect(){return cloud.removeKey();}
-
         @JavascriptInterface public String aiStatus() { return ai.state(); }
         @JavascriptInterface public void aiDownload(String model) {
-            if("small".equals(model)||"large".equals(model))ai.downloadModel("large".equals(model));
-        }
-        @JavascriptInterface public void aiImport() {
-            runOnUiThread(() -> {
-                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
-                try { startActivityForResult(i,MODEL_PICK); }
-                catch(Exception e) { Toast.makeText(MainActivity.this,"Не удалось открыть файлы",Toast.LENGTH_SHORT).show(); }
-            });
+            if("large".equals(model))ai.downloadModel(true);
         }
         @JavascriptInterface public long aiAsk(String prompt) { return ai.ask(prompt); }
         @JavascriptInterface public void aiStop() { ai.stop(); }
@@ -254,9 +236,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode==MODEL_PICK){
-            if(resultCode==RESULT_OK && data!=null && data.getData()!=null)ai.importFile(data.getData());
-        } else if(requestCode==PICK && picker!=null){
+        if(requestCode==PICK && picker!=null){
             Uri uri=resultCode==RESULT_OK && data!=null ? data.getData() : null;
             picker.onReceiveValue(uri==null?null:new Uri[]{uri});picker=null;
         } else if(requestCode==SAVE) {
@@ -278,7 +258,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override protected void onStop(){if(voice!=null)voice.cancel();super.onStop();}
-    @Override protected void onDestroy(){if(cloud!=null)cloud.cancel();if(voice!=null)voice.cancel();super.onDestroy();}
+    @Override protected void onDestroy(){if(voice!=null)voice.cancel();super.onDestroy();}
     @Override protected void onPause() {
         backgroundAt=android.os.SystemClock.elapsedRealtime();
         super.onPause();

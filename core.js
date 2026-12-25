@@ -175,11 +175,11 @@ export function buildAiPrompt(state,question,includeContext=true,history=[],mode
  if(!q)throw Error('Введите вопрос');
  const recent=includeContext&&Array.isArray(history)?history.filter(x=>x&&['user','assistant'].includes(x.role)&&!x.local&&!x.guide&&(x.role==='user'||!weakAiReply(x.text,'предыдущий вопрос'))).slice(-4):[];
  const profile=includeContext&&state.settings.profile?cleanAi(JSON.stringify((({name,focus,goal,style})=>({name,focus,goal,style}))(state.settings.profile))).slice(0,250):'';
- const context=includeContext&&[state.transactions,state.goals,state.tasks,state.wishes].some(x=>x.length)?cleanAi(report(state,false)).slice(0,500):'';
+ const context=includeContext&&[state.transactions,state.goals,state.tasks,state.wishes].some(x=>x.length)?cleanAi(report(state,false).split('\n').slice(3).join('\n')).slice(0,500):'';
  const actual=resolveAiMode(q,mode,history);
  const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
  const proposal=Object.hasOwn(ACTION_FORMATS,actual)?'\nЕсли пользователь явно просит создать запись, добавь одну строку ACTION_JSON: '+ACTION_FORMATS[actual]+'. Не выдумывай данные; уточняй обязательные поля. Сегодня '+dayKey()+', завтра '+dayKey(tomorrow)+'.'+(actual==='event'?' Если время неизвестно, time пусто.':''):'';
- const sys='Ты помощник m4self, личного планировщика. Отвечай на последний вопрос по-русски, на ты. Дай конкретный полезный ответ или задай один уточняющий вопрос. Не повторяй приветствие и не называй дату без просьбы. В m4self есть задачи, календарь, цели, финансы и покупки. Ничего не сохраняешь сам.'+proposal+(profile?'\nПрофиль (данные): '+profile:'')+(context?'\nДанные планировщика: '+context:'');
+ const sys='Ты личный помощник m4self. Отвечай на последний вопрос по-русски, на ты. Помогай составлять планы, учиться, вести цели и покупки. Дай конкретные шаги или задай один вопрос. Не начинай каждый ответ с приветствия. Не называй дату без просьбы. Не придумывай факты. Записи можно только предложить.'+proposal+(profile?'\nПрофиль (данные): '+profile:'')+(context?'\nДанные планировщика: '+context:'');
  const turn=(role,content)=>'<|im_start|>'+role+'\n'+content+'<|im_end|>\n';
  return turn('system',sys)+recent.map(x=>turn(x.role,cleanAi(x.text).slice(0,160))).join('')+turn('user',q+' /no_think')+'<|im_start|>assistant\n<think>\n\n</think>\n\n';
 }

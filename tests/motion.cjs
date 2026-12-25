@@ -90,28 +90,34 @@ const assert=require('node:assert/strict');
   await p.locator('#unlock-form input').fill('123456');
   await p.locator('#unlock-form button').click();
   await p.locator('#lock-screen').waitFor({state:'hidden'});
-  // Simulate the native cloud bridge; verify in-app rendering, not external navigation.
-  const cloudPage=await browser.newPage({viewport:{width:393,height:873},isMobile:true,hasTouch:true});
-  await cloudPage.addInitScript(()=>{
-   let result={ready:false,busy:false,authorizing:false,requestId:0,answer:'',message:''}; window.connectCount=0;
-   window.M4selfAndroid={aiStatus:()=>JSON.stringify({available:true,ready:false,busy:false}),aiClear:()=>{},cloudStatus:()=>JSON.stringify(result),cloudConnect:()=>{window.connectCount++;result.authorizing=true;setTimeout(()=>{result.ready=true;result.authorizing=false},150);return true},cloudAsk:(raw)=>{window.sentCloud=JSON.parse(raw);result={ready:true,busy:false,requestId:1,answer:'Закон Ома: напряжение равно току, умноженному на сопротивление.',message:''};return 1},cloudCancel:()=>{}};
+  // Simulate only the native local bridge. No cloud API or login exists.
+  const aiPage=await browser.newPage({viewport:{width:393,height:873},isMobile:true,hasTouch:true});
+  await aiPage.addInitScript(()=>{
+   let local={available:true,ready:false,busy:false};window.downloads=0;
+   window.M4selfAndroid={
+    aiStatus:()=>JSON.stringify(local),aiClear:()=>{},
+    aiDownload:(model)=>{if(model!=='large')throw Error('wrong model');window.downloads++;local.busy=true;setTimeout(()=>{local={available:true,ready:true,label:'Qwen3 1.7B · Q4',busy:false,message:'ИИ готов к работе.'}},200)},
+    aiAsk:(prompt)=>{window.localPrompt=prompt;local={...local,requestId:(local.requestId||0)+1,answer:'Начни с повторения формул и решения двух задач.',message:''};return local.requestId}
+   };
   });
-  await cloudPage.goto(process.env.APP_URL||'http://127.0.0.1:8765/');
-  await cloudPage.locator('#profile-form [name=name]').fill('Private Test Name');
-  await cloudPage.locator('#profile-form button[type=submit]').click();
-  await cloudPage.locator('dialog').waitFor({state:'hidden'});
-  await cloudPage.locator('#ai-form [name=question]').fill('Объясни закон Ома простыми словами');
-  await cloudPage.locator('#ai-send').click();
-  await cloudPage.getByText('Закон Ома: напряжение равно току, умноженному на сопротивление.',{exact:true}).waitFor();
-  assert.doesNotMatch(JSON.stringify(await cloudPage.evaluate(()=>window.sentCloud)),/Private Test Name/);
-  assert.match(cloudPage.url(),/#assistant$/);
-  assert.equal(await cloudPage.evaluate(()=>window.connectCount),1);
-  assert.equal(await cloudPage.locator('.cloud08,.ai-extra,.ai-setup').count(),0);
-  await cloudPage.setViewportSize({width:320,height:780});
-  assert.ok((await cloudPage.locator('.chat-composer08').boundingBox()).y+(await cloudPage.locator('.chat-composer08').boundingBox()).height <= (await cloudPage.locator('#mobile-nav').boundingBox()).y+1);
-  await cloudPage.locator('#mobile-nav [data-page="finance"]').click();
-  assert.ok(await cloudPage.locator('.finance-actions08').evaluate(e=>e.getBoundingClientRect().top-e.previousElementSibling.getBoundingClientRect().bottom>=10));
-  await cloudPage.close();
+  await aiPage.goto(process.env.APP_URL||'http://127.0.0.1:8765/');
+  await aiPage.locator('#profile-form [name=name]').fill('Private Test Name');
+  await aiPage.locator('#profile-form button[type=submit]').click();
+  await aiPage.locator('dialog').waitFor({state:'hidden'});
+  await aiPage.locator('#ai-form [name=question]').fill('Как подготовиться к физике?');
+  await aiPage.locator('#ai-send').click();
+  await aiPage.getByRole('button',{name:'Установить ИИ · 1,28 ГБ'}).waitFor();
+  aiPage.once('dialog',d=>d.accept());
+  await aiPage.getByRole('button',{name:'Установить ИИ · 1,28 ГБ'}).click();
+  await aiPage.getByText('Начни с повторения формул и решения двух задач.',{exact:true}).waitFor();
+  assert.match(await aiPage.evaluate(()=>window.localPrompt),/Как подготовиться к физике/);
+  assert.equal(await aiPage.evaluate(()=>window.downloads),1);
+  assert.match(aiPage.url(),/#assistant$/);
+  await aiPage.setViewportSize({width:320,height:780});
+  assert.ok((await aiPage.locator('.chat-composer08').boundingBox()).y+(await aiPage.locator('.chat-composer08').boundingBox()).height <= (await aiPage.locator('#mobile-nav').boundingBox()).y+1);
+  await aiPage.locator('#mobile-nav [data-page="finance"]').click();
+  assert.ok(await aiPage.locator('.finance-actions08').evaluate(e=>e.getBoundingClientRect().top-e.previousElementSibling.getBoundingClientRect().bottom>=10));
+  await aiPage.close();
   console.log('PASS: Chrome mobile page motion, selection indicator, logo, saves, dialogs, reduced motion, PIN verification, local onboarding and confirmed event draft');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)});

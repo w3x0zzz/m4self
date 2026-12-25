@@ -6,7 +6,7 @@ Build with Android SDK (platform 35 recommended), JDK, Node.js, Python 3 and ins
 
 ## Alpha 0.01 · local Qwen
 
-The ARM64 APK builds llama.cpp at tag b6000 (MIT); weights are not embedded. Use the assistant to download and install Qwen3 0.6B Q4 (397 MB) or 1.7B Q4 (1.28 GB) directly; optional manual import remains available. SHA-256 validates both exact public model files before import. Import needs free space for the private copy; the original can be removed after a successful import. Internet permission is limited by app code to a user-initiated HTTPS model download; no cloud inference or accounts. The model runs CPU-only with a bounded context; performance depends on phone and free memory. The context switch controls whether the current read-only planner report is passed. The diary and PIN hash are excluded. Model responses may be incorrect and never execute changes. Model inference on Samsung A55 still requires device testing.
+The ARM64 APK builds llama.cpp at tag b6000 (MIT); weights are not embedded. Use the assistant to download and install Qwen3 1.7B Q4 (1.28 GB) directly. SHA-256 validates the model file before installation. No manual import or alternative model is offered. AI networking is limited to a user-initiated HTTPS model download; no cloud inference or accounts. The model runs CPU-only with a bounded context; performance depends on phone and free memory. The assistant receives a bounded read-only planner summary. The diary and PIN hash are excluded. Model responses may be incorrect and never execute changes. Model inference on Samsung A55 still requires device testing.
 
 ## Alpha 0.02
 

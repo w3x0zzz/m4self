@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-test('Cloud proposal requires opening and explicitly saving the draft',async()=>{
+test('Local proposal requires opening and explicitly saving the draft',async()=>{
  const nodes=new Map();
  const get=sel=>{if(!nodes.has(sel))nodes.set(sel,{innerHTML:'',hidden:true,addEventListener(){}});return nodes.get(sel)};
  const handlers={};let writes=0,stored=null,asked='';
- const status={available:true,ready:true,busy:false,requestId:0,answer:'',label:'Qwen test'};
+ const status={available:true,ready:true,busy:false,requestId:0,answer:'',label:'Qwen3 1.7B · Q4'};
  globalThis.document={querySelector:get,addEventListener:(k,fn)=>handlers[k]=fn};
  globalThis.setInterval=()=>0;
  globalThis.window={addEventListener(){},location:{hash:''},scrollTo(){},M4selfAndroid:{
-  aiStatus:()=>JSON.stringify(status),cloudStatus:()=>JSON.stringify(status), cloudAsk:prompt=>{asked=prompt;status.requestId=1;status.answer='Готово.\nACTION_JSON:{"type":"task","title":"Тест черновика","area":"study","priority":"normal","due":"","note":""}';return 1},
+  aiStatus:()=>JSON.stringify(status),aiAsk:prompt=>{asked=prompt;status.requestId=1;status.answer='Готово.\nACTION_JSON:{"type":"task","title":"Тест черновика","area":"study","priority":"normal","due":"","note":""}';return 1},
   aiClear(){},updateWidget(){}
  }};
  globalThis.location=window.location;
